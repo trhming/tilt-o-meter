@@ -1,0 +1,50 @@
+"""Các giá trị khởi đầu cho bản thử camera, cần tinh chỉnh trên phần cứng thật."""
+
+from pathlib import Path
+
+CACHE = Path(__file__).with_name("camera_cache.json")
+FACE_MODEL = Path(__file__).with_name("models") / "face_landmarker.task"
+FPS = 20
+MIN_FPS = 14.5  # Dung sai cho luồng 15 FPS.
+MAX_SIZE = (640, 480)  # Xử lý hành vi và luồng IR
+RGB_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080)}
+RGB_DEFAULT = "720p"
+OPEN_TIMEOUT = 12
+FRAME_TIMEOUT = 2.5
+RETRY_SECONDS = 4
+BAD_SECONDS = 2
+WARMUP = 5
+SAMPLES = 12
+MIN_BRIGHTNESS = 16
+MAX_BRIGHTNESS = 248
+MIN_CONTRAST = 5
+WEIGHTS = {"ir_name": 40, "mono": 25, "grayscale": 10, "fps": 15, "light": 20, "face": 40}
+
+# Mốc khởi đầu thực nghiệm. Kích thước mặt, EAR và khoảng mày là tỷ lệ.
+CALIBRATION_SECONDS = 6.0
+FACE_LOST_SECONDS = 3.0
+MAX_FRAME_GAP = 0.30
+LEAN_GAIN = 0.16
+BROW_DROP = 0.10
+EAR_DROP = 0.20
+HEAD_GAIN = 0.105         # phần chiều rộng mặt di chuyển theo trục dọc
+SHAKE_GAIN = 0.009        # phần chiều rộng ảnh dịch chuyển trong một khung
+FLASH_CHANGE = 28         # chênh lệch độ sáng trung bình trên thang 255
+DECAY_SECONDS = 9.0
+# (điểm khi bắt đầu, điểm/giây khi duy trì, thời gian xác nhận, khoảng nghỉ)
+SIGNALS = {
+    "lean": (14, 4.5, 0.45, 2.0),
+    "tension": (18, 6, 0.35, 1.5),
+    "slam": (35, 0, 0, 1.2),
+    "jerk": (18, 0, 0, 1.0),
+}
+ALERT_THRESHOLD = 60
+ALERT_RESET = 45
+ALERT_COOLDOWN = 30
+ALERT_SOUND = True
+
+# Mỗi dòng gồm ngưỡng Tilt, số giây tắt mic và số giây chặn Enter.
+INTERVENTIONS = ((70, 15, 0), (80, 30, 30), (90, 60, 60))
+MUTE_MIC = False
+BLOCK_ENTER = False
+TRIAL_SECONDS = 3

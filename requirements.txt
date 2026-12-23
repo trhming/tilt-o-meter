@@ -1,0 +1,4 @@
+numpy
+# MediaPipe dùng bản OpenCV có contrib. Chỉ cài một gói cung cấp cv2.
+opencv-contrib-python
+mediapipe>=0.10.30

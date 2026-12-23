@@ -1,0 +1,165 @@
+# Behavioral Tilt-O-Meter
+
+Ứng dụng đo thay đổi tư thế và chuyển động so với lúc bạn ngồi bình thường. Điểm Tilt 0–100 là dấu hiệu để tự nhắc nghỉ, không xác nhận cảm xúc hay nguyên nhân của chuyển động. Hình ảnh được xử lý trên máy.
+
+## Thử trong một phút
+
+1. Mở launcher bên dưới, để khuôn mặt và hai mắt nhìn rõ trong khung.
+2. Ngồi bình thường khoảng 6 giây. Chương trình chỉ đếm thời gian theo dõi được mặt và mắt. Khi đổi camera hoặc mất mặt từ 3 giây, ứng dụng tự hiệu chuẩn lại.
+3. Khi thấy **Tilt 0 / 100**, thử nhoài người để bề ngang mặt trên hình tăng trên 16% trong khoảng nửa giây. Thanh nhoài người sẽ đầy và điểm tăng. Trở lại tư thế cũ để xem điểm giảm.
+4. Nhấn **Hiệu chuẩn lại** nếu bạn thay đổi chỗ ngồi. **Âm báo** bật mặc định và có thể tắt bất cứ lúc nào.
+
+## Chạy tự động
+
+Cần Python 3.9+ có hỗ trợ `venv`. Chọn cách mở theo máy của bạn.
+
+| Hệ điều hành | Cách mở |
+| --- | --- |
+| Linux | Chạy `./run.sh` trong thư mục dự án |
+| Windows 11 | Nhấp đúp `run.bat` |
+| macOS | Nhấp đúp `run.command` |
+
+Các file này gọi chung `run.py`. Launcher ưu tiên môi trường `.venv` của dự án. Nếu chưa có, launcher dùng Python hiện tại khi đã đủ thư viện, hoặc tự tạo `.venv` và cài thư viện theo hệ điều hành. Cần mạng nếu phải tải gói. MediaPipe và OpenCV được dùng cho nhận diện. Dự án dùng gói opencv-contrib-python cùng MediaPipe để tránh cài hai bản cv2.
+
+Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. Trên Linux không có màn hình, launcher chuyển sang chạy ngầm. Các chế độ `--headless`, `--once` và `--debug` không cần PyQt6.
+
+- Chọn **Tự động** để ưu tiên IR và cho phép chuyển sang RGB. Chọn **IR** hoặc **RGB** để chỉ thử nguồn khớp chế độ.
+- Chọn **Thiết bị** để cố định một camera. Chọn **Tự chọn camera** để cho phép đổi thiết bị khi mất tín hiệu. **Quét lại** bỏ qua cache và áp dụng các bộ lọc hiện tại.
+- Với webcam thường, chọn **RGB** rồi chọn **Độ phân giải RGB**. Mặc định là **720p (1280 × 720)**, có thể chọn **1080p (1920 × 1080)**. Khi đổi mức, ứng dụng mở lại camera và hiệu chuẩn lại. Chế độ IR giữ cấu hình riêng.
+- Sau khi mở, ứng dụng kiểm tra kích thước khung hình thực và FPS. Nếu mức yêu cầu không đạt khoảng 15 FPS, không đọc được hoặc mất nhận diện mặt so với lúc thử ban đầu, ứng dụng thử mức thấp hơn, cuối cùng quay lại cấu hình gốc. Mục **Độ phân giải** dưới ảnh cho biết kích thước thực mà webcam gửi về.
+- **Lật ngang** chỉ thay đổi hình xem trước. Độ sáng là độ sáng trung bình của hình đã xử lý. Độ phân giải là kích thước đầu vào trước khi thu nhỏ.
+- **Dừng camera** giải phóng thiết bị và dừng thử kết nối. **Bật camera** mở lại. Đóng cửa sổ hoặc nhấn Q/Esc để thoát.
+
+![Bảng điều khiển đang chờ kết nối camera](docs/gui.png)
+
+```bash
+./run.sh --once --rescan  # Quét một lần rồi thoát
+./run.sh --headless       # Theo dõi ngầm, ghi log terminal và phát âm báo
+./run.sh --debug          # Hiển thị landmark chính, thanh Tilt và các sự kiện
+./run.sh --silent         # Tắt âm cảnh báo
+./run.sh --camera-only    # Chỉ xem camera
+./run.sh --camera rgb     # Chỉ dùng RGB, yêu cầu 720p
+./run.sh --camera rgb --rgb-resolution 1080p  # Yêu cầu Full HD
+```
+
+Có thể truyền cùng tham số cho `run.bat`, `./run.command` hoặc `python run.py`.
+
+## Cài và chạy thủ công
+
+Dùng Python 3.9+ trong môi trường ảo. Chọn một lệnh cài theo hệ điều hành.
+
+| Hệ điều hành | Lệnh |
+| --- | --- |
+| Windows 11 | `python -m pip install -r requirements-windows.txt` |
+| Linux | `python3 -m pip install -r requirements-linux.txt` |
+| macOS | `python3 -m pip install -r requirements-macos.txt` |
+
+Chạy trong thư mục dự án. Dùng `python3` thay cho `python` nếu cần. Với GUI, cài thêm PyQt6 rồi khởi chạy
+
+```bash
+python -m pip install -r requirements-gui.txt
+python main.py --gui
+```
+
+Để kiểm tra camera từ terminal hoặc mở preview OpenCV gọn nhẹ, dùng
+
+```bash
+python main.py --once --rescan
+python main.py --debug
+```
+
+Lệnh đầu chấm điểm từng luồng, chọn camera rồi thoát. Mã thoát 0 nghĩa là chọn thành công, 1 nghĩa là chưa có nguồn phù hợp. Lệnh sau mở HUD, nhấn R để hiệu chuẩn lại, Q hoặc Esc để đóng.
+
+| Lệnh | Mục đích |
+| --- | --- |
+| `python main.py` | Chạy không cửa sổ, dừng bằng Ctrl+C |
+| `python main.py --debug --rescan` | Bỏ qua cache, quét lại rồi hiển thị ảnh |
+| `python main.py --camera rgb --debug` | Chỉ dùng camera được nhận dạng là RGB |
+| `python main.py --camera ir --debug` | Chỉ dùng camera nghi là IR, chấp nhận cả BGR gần đơn sắc |
+| `python main.py --camera-index 2 --once` | Chỉ thử index 2, trên Linux là /dev/video2 |
+| `python main.py --limit 12 --once` | Windows/macOS thử thủ công index 0 đến 11, mất thông tin tên |
+| `python probe_cameras.py --show` | Chẩn đoán độc lập từng camera, kể cả luồng bị loại |
+
+## Cách chọn
+
+- Linux quét V4L2. Windows thử MSMF trước DirectShow, cùng một camera có thể xuất hiện hai lần với index khác nhau. macOS dùng AVFoundation. Nếu thiếu quyền, cấp quyền Camera cho Terminal hoặc IDE rồi chạy lại.
+- Chương trình bỏ qua luồng không mở được, ảnh đứng, quá tối, quá sáng hoặc quá ít tương phản. Tên camera và định dạng đơn sắc chỉ là dấu hiệu nhận dạng IR. Nếu thiếu thông tin, ảnh BGR mặc định được xử lý như RGB.
+- Khi bật Face Landmarker, nguồn thấy mặt ở ít nhất 2 trong 3 mẫu được ưu tiên. Sau đó chương trình ưu tiên luồng đạt khoảng 15 FPS và so điểm IR, độ sáng, FPS. Xem `config.py` để đổi ngưỡng. FPS trong ứng dụng là tốc độ sau giới hạn 20 FPS. Dùng probe để đo tốc độ đọc ban đầu.
+- Chế độ tự động lưu thông số và mã nhận dạng đã băm trong `camera_cache.json`. Ứng dụng kiểm tra lại luồng mỗi lần mở. Tùy chọn loại hoặc index chỉ dùng nguồn khớp yêu cầu và không thay cache.
+- Khi mất luồng, chương trình thử nguồn khác và tăng `CameraManager.generation` khi kết nối thành công. Nếu chưa có nguồn, chương trình thử lại sau 4 giây. Khi luồng hiện tại vẫn tốt, dùng `--rescan` lúc khởi động lại để chọn thiết bị mới.
+- GUI và HUD giữ ảnh RGB đến mức HD đã chọn. MediaPipe và bộ đo hành vi nhận ảnh tối đa 640×480, giữ tỷ lệ. Chế độ chạy ngầm giữ kích thước xử lý cũ và không yêu cầu webcam chuyển sang HD. Ảnh IR được tăng tương phản bằng CLAHE. Ứng dụng không tự bật đèn IR, thay đổi ESS hoặc ghi ảnh. Chỉ probe với `--save DIR` mới lưu ảnh.
+
+## Điểm Tilt và giới hạn
+
+Mỗi thanh nhỏ biểu diễn mức tín hiệu so với ngưỡng. Thanh đầy tương ứng đạt ngưỡng, không phải xác suất. Các giá trị mặc định trong `config.py` cần điều chỉnh khi thử trên máy thật.
+
+| Tín hiệu | Điều kiện mặc định | Điểm |
+| --- | --- | --- |
+| Nhoài người | Bề ngang mặt tăng 16% trong ít nhất 0,45 giây | +14 rồi +4,5/giây |
+| Nhíu mày và nheo mắt | Khoảng mày chuẩn hóa giảm 10% và EAR giảm 20% trong 0,35 giây | +18 rồi +6/giây |
+| Rung bàn | Nhiều điểm nền cùng dịch chuyển vượt mức nhiễu, bỏ qua thay đổi sáng mạnh | +35 mỗi xung, cách nhau ít nhất 1,2 giây |
+| Giật đầu | Cụm điểm mặt dịch nhanh theo chiều dọc, đã trừ rung camera | +18 mỗi xung, cách nhau ít nhất 1 giây |
+
+Điểm giảm theo hàm mũ với hằng số thời gian 9 giây. Từ 60 điểm, ứng dụng nhắc nghỉ, ghi log và phát âm nếu đã bật. Để cảnh báo trở lại, điểm cần hạ xuống 45 hoặc thấp hơn và lần báo trước phải cách ít nhất 30 giây. Trên Linux, âm báo dùng paplay hoặc pw-play và âm thanh freedesktop nếu có, còn lại dùng chuông terminal.
+
+Rung bàn được suy ra từ rung camera, nên camera gắn riêng có thể bỏ sót. Nền ít chi tiết, kính phản sáng và thay đổi góc mặt đều có thể làm giảm độ chính xác. Hệ thống không nghe tiếng thở dài. Chế độ debug hiện các mã lean, tension, slam, jerk lần lượt theo bốn dòng trong bảng.
+
+## Tạm tắt mic và chặn Enter
+
+Chạy `./run.sh` và đánh dấu **Tắt mic ≥ 70**, **Chặn Enter ≥ 80** hoặc cả hai trước khi vượt ngưỡng. Hai tùy chọn mặc định tắt. Tùy chọn trong GUI có hiệu lực cho phiên hiện tại. Nếu muốn đổi mặc định, sửa `MUTE_MIC`, `BLOCK_ENTER` và bảng thời gian `INTERVENTIONS` trong `config.py`.
+
+| Điểm Tilt | Nếu bật tắt mic | Nếu bật chặn Enter |
+| --- | --- | --- |
+| Dưới 70 | Không kích hoạt | Không kích hoạt |
+| 70–79 | 15 giây | Không kích hoạt |
+| 80–89 | 30 giây | 30 giây |
+| 90–100 | 60 giây | 60 giây |
+
+- Khi vượt mức cao hơn, thời hạn được tính lại từ lúc vượt ngưỡng. Giữ điểm ở cùng mức không kéo dài bộ đếm. Sau khi hết giờ và điểm hạ về 45 trở xuống, ứng dụng mới cho kích hoạt lại các mức đã dùng.
+- **Mở khóa ngay** khôi phục cả hai và bỏ chọn hai tùy chọn. Có thể bỏ chọn riêng một mục. Dừng camera, đổi nguồn, hiệu chuẩn lại hoặc thoát bình thường cũng yêu cầu khôi phục. Mic đã tắt sẵn sẽ không tự bật. Nếu tiến trình bị buộc dừng hoặc hệ điều hành từ chối khôi phục, kiểm tra mic trong cài đặt âm thanh.
+- Đây là tác động **toàn hệ thống**. Mic mặc định có thể khác mic được chọn riêng trong game hoặc Discord. Chặn cả Enter thường và Enter trên bàn phím số. Riêng evsieve còn chặn các tổ hợp có Enter trên bàn phím đã chọn. Ứng dụng không lưu nội dung gõ. Game đọc đầu vào trực tiếp có thể không chịu tác động. Nếu lo ngại anti-cheat, chỉ bật tắt mic.
+- Headless dùng `./run.sh --headless --mute-mic --block-enter`, dừng bình thường bằng Ctrl+C. Khi dùng `--debug`, nhấn U trong cửa sổ HUD để mở khóa và tắt hai chế độ. `--silent` chỉ tắt âm báo.
+
+### Thử trực tiếp trên GUI
+
+Hai nút dưới **Bộ chặn Enter** thực hiện thao tác thật, kể cả khi camera đang dừng hoặc chưa hiệu chuẩn. Không cần bật hai ô tự động theo điểm Tilt.
+
+- **Thử tắt mic · 3s** tạm tắt mic mặc định. Kiểm tra biểu tượng mic của hệ điều hành khi bộ đếm chạy. Nếu mic đã tắt sẵn, ứng dụng giữ nguyên và báo ngay.
+- **Thử chặn Enter · 3s** dùng phương thức đang chọn. Thả các phím trước khi bấm nút. Khi thấy lời nhắc, nhấn Enter trong cửa sổ Tilt-O-Meter. Nếu cửa sổ vẫn nhận được phím, ứng dụng sẽ báo. Nhãn **Đã thử** chỉ cho biết bộ lọc đã chạy, không xác nhận hiệu quả trong game.
+
+Mỗi lần chỉ thử một thao tác. Ứng dụng tạm ngưng kích hoạt theo điểm trong lúc thử, tự khôi phục sau 3 giây và giữ nguyên các ô đã chọn. Để dừng sớm, bấm **Mở khóa ngay**. Nút này cũng bỏ chọn cả hai chế độ tự động. Nếu có lỗi cấp quyền hoặc khôi phục, xem thông báo ngay dưới các nút.
+
+### Chọn và thử bộ chặn Enter
+
+Trong GUI, bỏ chọn **Chặn Enter ≥ 80**, chọn phương thức ở **Bộ chặn Enter** nếu có nhiều lựa chọn, rồi bật lại. Ứng dụng báo thiếu quyền hoặc công cụ và tự bỏ chọn nếu không đủ điều kiện. Phương thức `auto` không tự chuyển sang hook hoặc bàn phím ảo.
+
+- `./run.sh --check-enter` liệt kê phương thức và kiểm tra điều kiện ban đầu. Mã thoát 0 chỉ cho biết chưa phát hiện lỗi với phương thức đã chọn. Lệnh không chặn phím.
+- `./run.sh --test-enter` **thực sự chặn trong 3 giây** sau 1 giây chuẩn bị. Mở sẵn một ô văn bản trống, thả hết phím, thử cả hai phím Enter trong lúc chặn và sau khi hết giờ. Ctrl+C trong terminal để hủy. Cả hai lệnh đều không mở camera hay mic.
+- Có thể thêm `--enter-method` vào lệnh kiểm tra, thử hoặc chạy bình thường. Chỉ chọn phương thức chưa bật can thiệp theo điểm. Để bật, thêm `--block-enter` hoặc đánh dấu trong GUI.
+
+| Nền tảng | Mic và bàn phím |
+| --- | --- |
+| Linux X11 | Mic dùng pactl hoặc wpctl trên mọi phiên Linux. X11 dùng python-xlib để đăng ký phím Enter. |
+| Hyprland | Mặc định dùng [hyprctl eval](https://wiki.hypr.land/configuring/core/advanced-configuration/using-hyprctl/), [hl.bind](https://wiki.hypr.land/configuring/core/binds/) và [hl.timer](https://wiki.hypr.land/configuring/core/advanced-configuration/lua-utilities/). Có bộ đếm dự phòng 95 giây. |
+| Wayland, gồm GNOME và KDE | Chọn rõ một bàn phím dùng [evsieve](https://github.com/KarsMulder/evsieve/blob/main/README.md) và GNU timeout. Hyprland cũng có thể dùng cách này. |
+| Windows 11 | Mic qua pycaw. Mặc định dùng [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey). Tùy chọn `run.bat --enter-method hook --block-enter` dùng [bộ lọc pynput](https://pynput.readthedocs.io/en/latest/faq.html#how-do-i-suppress-specific-events-only) trong thời gian chặn. Tránh dùng hook nếu game cấm. |
+| macOS | Dùng [AppleScript](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_cmds.html) đưa input volume về 0 và khôi phục mức cũ nếu thiết bị vẫn là mic mặc định. Với CGEventTap, kiểm tra **Accessibility** và **Input Monitoring** cho Terminal hoặc IDE trong **Privacy & Security**, rồi mở lại ứng dụng. |
+
+**Khi dùng evsieve trên Wayland**, cài evsieve và GNU timeout riêng. Tài khoản cần quyền đọc thiết bị bàn phím đã chọn và ghi `/dev/uinput`. Không chạy cả ứng dụng bằng sudo. Dùng đường dẫn `/dev/input/by-id/…-event-kbd` hoặc `/dev/input/by-path/…-event-kbd` đúng như kết quả `--check-enter`. Ví dụ, thay đường dẫn minh họa dưới đây bằng đường dẫn trên máy.
+
+```bash
+./run.sh --enter-method /dev/input/by-id/usb-EXAMPLE-event-kbd --test-enter
+./run.sh --enter-method /dev/input/by-id/usb-EXAMPLE-event-kbd --block-enter
+```
+
+Thả hết phím để evsieve bắt đầu giữ thiết bị. Trong lúc chặn, evsieve chuyển các phím khác qua bàn phím ảo và lọc cả Ctrl+Enter, Shift+Enter. Các bàn phím khác vẫn hoạt động bình thường. GNU timeout giới hạn tiến trình lọc ở 95 giây dự phòng khi ứng dụng bị buộc dừng. Tránh dùng cách này với game cấm thiết bị ảo.
+
+## Model
+
+File `models/face_landmarker.task` dùng [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), [bản float16 v1 của Google](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task). Dùng `--face-model PATH` nếu có tệp khác. Khi thiếu model, có thể mở `--camera-only` để chẩn đoán. Chế độ `--once` chỉ thử camera, trừ khi truyền thêm `--face-model`.
+
+## Kiểm thử không cần webcam
+
+```bash
+python -m unittest discover -s tests -v
+```

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+camera_cache.json
+camera_cache.*.tmp
+samples/

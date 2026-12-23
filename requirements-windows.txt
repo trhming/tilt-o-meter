@@ -1,0 +1,4 @@
+-r requirements.txt
+cv2-enumerate-cameras>=1.3
+pycaw>=20251023
+pynput>=1.7.6
