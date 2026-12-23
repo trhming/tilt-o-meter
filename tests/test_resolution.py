@@ -40,16 +40,16 @@ class ResolutionTests(unittest.TestCase):
         return stream
 
     def manager(self, size=FULL):
-        backend = SimpleNamespace(discover=lambda limit: self.devices, DARK_HINT="")
+        backend = SimpleNamespace(discover=lambda limit: self.devices)
         manager = CameraManager(backend, rgb_size=size, cache=self.cache, stream_factory=self.stream)
         self.addCleanup(manager.close)
         self.assertTrue(manager.connect())
         return manager
 
     def test_ir_never_negotiates_rgb_resolution(self):
-        self.devices = [IR]
-        self.assertEqual(self.manager().choice.mode, "ir")
-        self.assertEqual(self.requests, [(IR, None)])
+        self.devices = [IR, RGB]
+        self.assertEqual(self.manager().choice.device, RGB)
+        self.assertEqual(self.requests, [(RGB, None), (RGB, FULL)])
 
     def test_fps_fallback(self):
         self.slow = FULL
@@ -87,5 +87,11 @@ class ResolutionTests(unittest.TestCase):
         cap.set.assert_any_call(cv2.CAP_PROP_FRAME_HEIGHT, 720)
         cap.reset_mock()
         cap.get.return_value = cv2.VideoWriter_fourcc(*"GREY")
-        open_camera(IR, HD)
-        cap.set.assert_called_once_with(cv2.CAP_PROP_CONVERT_RGB, 0)
+        with self.assertRaises(ValueError):
+            open_camera(RGB, HD)
+        cap.set.assert_not_called()
+        cap.release.assert_called_once()
+        capture.reset_mock()
+        with self.assertRaises(ValueError):
+            open_camera(IR, HD)
+        capture.assert_not_called()

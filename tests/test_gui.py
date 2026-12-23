@@ -29,7 +29,7 @@ class GuiTests(unittest.TestCase):
     def setUp(self):
         from gui import Window
         from backends.enter import EnterOption
-        from test_camera import IR, RGB, FakeStream
+        from test_camera import IR, RGB, SECOND, FakeStream
 
         self.devices = []
         self.opened = []
@@ -49,10 +49,10 @@ class GuiTests(unittest.TestCase):
             self.opened.append(item)
             return item
 
-        self.ir, self.rgb = IR, RGB
+        self.ir, self.rgb, self.second = IR, RGB, SECOND
         self.backend = SimpleNamespace(discover=lambda limit: self.devices.copy(), INFO="Linux / V4L2",
-                                       HINT="Cắm camera.", DARK_HINT="")
-        self.args = SimpleNamespace(camera="auto", camera_index=None, rescan=True, limit=None)
+                                       HINT="Cắm camera.")
+        self.args = SimpleNamespace(camera_index=None, rescan=True, limit=None)
         methods = [EnterOption("auto", "Mock"), EnterOption("hook", "Mock 2")]
         for mock in (patch("gui.Stream", stream), patch("camera.CameraManager._save"),
                      patch("gui.options", return_value=methods)):
@@ -74,15 +74,15 @@ class GuiTests(unittest.TestCase):
         self.wait_for(lambda: w.state == "live" and w.details[0].text().startswith(mode)
                       and not w.preview.image.isNull())
 
-    def test_rescan_change_mode_stop_resume(self):
+    def test_rescan_rgb_only_stop_resume(self):
         w = self.window
         self.devices.extend([self.rgb, self.ir])
         w.scan.click()
-        self.live("IR")
-        self.assertFalse(w.resolution.isEnabled())
-        self.assertTrue(w.values[0].text().endswith(" FPS"))
-        w.modes.buttons()[2].click()
         self.live("RGB")
+        self.assertEqual(w.devices, [self.rgb])
+        self.assertEqual(w.combo.count(), 2)
+        self.assertTrue(all(stream.device == self.rgb for stream in self.opened))
+        self.assertTrue(w.values[0].text().endswith(" FPS"))
         self.assertEqual(w.preview.image.width(), 1280)
         self.assertTrue(w.resolution.isEnabled())
         w.resolution.setCurrentIndex(1)
@@ -107,9 +107,9 @@ class GuiTests(unittest.TestCase):
         w = self.window
         w.check = Mock()
         w.check.landmarks.return_value = mesh(scale=1.2)
-        self.devices.append(self.ir)
+        self.devices.append(self.rgb)
         w.scan.click()
-        self.live("IR")
+        self.live("RGB")
         self.wait_for(lambda: w.tilt.meter.value > 0)
         self.assertIn("Hiệu chuẩn", w.tilt.score.text())
         w.tilt.sound.click()
@@ -189,8 +189,7 @@ class GuiTests(unittest.TestCase):
         w.controls_os.backend = fake
         fake.block_enter.side_effect = PermissionError("denied")
         w.tilt.test_enter.click()
-        self.wait_for(lambda: "denied" in w.tilt.problem.text())
-        self.assertTrue(w.tilt.test_enter.isEnabled())
+        self.wait_for(lambda: "denied" in w.tilt.problem.text() and w.tilt.test_enter.isEnabled())
         w.enter_options[1] = EnterOption("hook", "Mock 2", "Thiếu quyền")
         w.tilt.enter_picker.setCurrentIndex(1)
         self.assertFalse(w.tilt.test_enter.isEnabled())
@@ -200,13 +199,14 @@ class GuiTests(unittest.TestCase):
 
     def test_select_device_and_cancel_during_scan(self):
         w = self.window
-        self.devices.extend([self.ir, self.rgb])
+        self.devices.extend([self.ir, self.second, self.rgb])
         w.scan.click()
-        self.live("IR")
+        self.live("RGB")
         w.combo.setCurrentIndex(2)
         w.combo.activated.emit(2)
         self.live("RGB")
         self.assertEqual(w.index, self.rgb)
+        self.assertEqual(w.details[0].text(), "RGB  ·  #0")
         w.scan.click()
         w.toggle.click()
         self.wait_for(lambda: w.session is None)

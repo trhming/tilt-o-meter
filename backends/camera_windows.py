@@ -2,8 +2,7 @@ from backends import indexed_devices
 
 INFO = "Windows / MSMF + DirectShow"
 HAS_DISPLAY = True
-HINT = "Kiểm tra Camera Privacy và ứng dụng khác. ESS có thể giới hạn camera IR Windows Hello."
-DARK_HINT = ""
+HINT = "Kiểm tra Camera Privacy và ứng dụng khác."
 
 
 def discover(limit=None):

@@ -10,7 +10,6 @@ SESSION = os.getenv("XDG_SESSION_TYPE") or (
 HAS_DISPLAY = bool(os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY"))
 INFO = f"Linux / {SESSION} / V4L2"
 HINT = "Kiểm tra /dev/video*, quyền truy cập và ứng dụng đang giữ camera."
-DARK_HINT = "Với IR, kiểm tra linux-enable-ir-emitter. Ứng dụng không tự bật đèn."
 
 
 def prepare_gui():

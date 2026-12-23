@@ -13,7 +13,7 @@ from PyQt6.QtCore import QRect, QRectF, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
+    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
     QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -62,10 +62,6 @@ QPushButton#primary {background:#65e5bf; color:#10241f; border:none; font-weight
 QPushButton#primary:hover {background:#88f5d5}
 QPushButton#primary:pressed {background:#44c5a4}
 QPushButton:disabled {background:#22262d; color:#858c98}
-QFrame#segments {background:#101419; border-radius:10px}
-QPushButton#mode {background:transparent; border:none; color:#aeb6c2; min-height:32px; padding:0 5px}
-QPushButton#mode:hover {background:#232931}
-QPushButton#mode:checked {color:#74ecc9; background:#214039; font-weight:600; border-radius:7px}
 QComboBox {background:#14181d; padding-right:24px}
 QComboBox::drop-down {border:none; width:28px}
 QComboBox::down-arrow {image:none}
@@ -121,13 +117,13 @@ def separator(vertical=False):
 class Session(QThread):
     status = pyqtSignal(str, object, object)
 
-    def __init__(self, backend, mode, index, rescan, limit, check, rgb_size):
+    def __init__(self, backend, index, rescan, limit, check, rgb_size):
         super().__init__()
         self.cancel = Event()
         self.recalibrate = Event()
         self.sound = config.ALERT_SOUND
         self.frames = deque(maxlen=1)
-        self.manager = CameraManager(backend, mode, index, rescan, limit, check,
+        self.manager = CameraManager(backend, index, rescan, limit, check,
                                      stream_factory=partial(Stream, cancel=self.cancel), rgb_size=rgb_size)
 
     def run(self):
@@ -396,7 +392,7 @@ class Window(QWidget):
     def __init__(self, backend, args, check=None):
         super().__init__()
         self.backend, self.args, self.check = backend, args, check
-        self.mode, self.index = args.camera, args.camera_index
+        self.index = args.camera_index
         self.session = None
         self.running = True
         self.devices = []
@@ -540,28 +536,14 @@ class Window(QWidget):
         heading.addStretch()
         box.addLayout(heading)
         box.addSpacing(4)
-        box.addWidget(label("Chế độ", "muted"))
-        segments = QFrame()
-        segments.setObjectName("segments")
-        row = layout(segments, margin=4, gap=3)
-        self.modes = QButtonGroup(self)
-        for mode, title in (("auto", "Tự động"), ("ir", "IR"), ("rgb", "RGB")):
-            button = QPushButton(title)
-            button.setObjectName("mode")
-            button.setCheckable(True)
-            button.setChecked(self.mode == mode)
-            button.clicked.connect(lambda _, m=mode: self.select_mode(m))
-            row.addWidget(button, 3 if mode == "auto" else 2)
-            self.modes.addButton(button)
-        box.addWidget(segments)
-        box.addWidget(label("Thiết bị", "muted"))
+        box.addWidget(label("Webcam RGB", "muted"))
         self.combo = DevicePicker()
         self.combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.combo.setCursor(Qt.CursorShape.PointingHandCursor)
         self.combo.activated.connect(self.select_device)
         self.update_devices([])
         box.addWidget(self.combo)
-        box.addWidget(label("Độ phân giải RGB", "muted"))
+        box.addWidget(label("Độ phân giải", "muted"))
         self.resolution = DevicePicker()
         self.resolution.setCursor(Qt.CursorShape.PointingHandCursor)
         for name, (width, height) in config.RGB_SIZES.items():
@@ -603,7 +585,7 @@ class Window(QWidget):
     def update_devices(self, devices):
         self.devices = devices
         self.combo.clear()
-        self.combo.addItem("Tự chọn camera", None)
+        self.combo.addItem("Tự chọn webcam RGB", None)
         for device in devices:
             name = device.name or f"Camera {device.index}"
             self.combo.addItem(f"#{device.index} · {name} ({device.backend})", device)
@@ -617,11 +599,6 @@ class Window(QWidget):
     def mirror(self, checked):
         self.preview.mirror = checked
         self.preview.update()
-
-    def select_mode(self, mode):
-        if mode != self.mode:
-            self.mode = mode
-            self.restart()
 
     def change_resolution(self):
         if self.running:
@@ -653,7 +630,7 @@ class Window(QWidget):
     def start_session(self):
         if not self.running:
             return
-        self.session = Session(self.backend, self.mode, self.index, self.rescanning,
+        self.session = Session(self.backend, self.index, self.rescanning,
                                self.args.limit, self.check, config.RGB_SIZES[self.resolution.currentData()])
         self.session.sound = self.tilt.sound.isChecked()
         self.session.status.connect(self.on_status)
@@ -677,7 +654,6 @@ class Window(QWidget):
         if self.devices != devices:
             self.update_devices(devices)
         active = state == "live"
-        self.resolution.setEnabled(self.mode != "ir" and (not active or data.mode == "rgb"))
         text = {"scan": "Đang quét", "waiting": "Chờ camera", "live": "Trực tiếp",
                 "paused": "Đã dừng", "error": "Lỗi camera"}[state]
         color = MINT if active else "#f1bc79" if state in ("waiting", "error") else MUTED
@@ -687,7 +663,7 @@ class Window(QWidget):
         for value in self.values + self.details:
             value.setText("—")
         if active:
-            self.details[0].setText(f"{data.mode.upper()}  ·  #{data.device.index}")
+            self.details[0].setText(f"RGB  ·  #{data.device.index}")
             self.details[0].setToolTip(str(data.device))
             self.details[1].setText(data.device.backend)
             self.details[2].setText(data.fmt)
@@ -697,10 +673,10 @@ class Window(QWidget):
         elif state == "paused":
             self.preview.message("Camera đã dừng", "Nhấn Bật camera để xem hình ảnh trực tiếp.")
         elif state == "waiting":
-            title = "Chưa có nguồn phù hợp" if devices else "Chưa tìm thấy camera"
+            title = "Chưa có nguồn phù hợp" if devices else "Chưa tìm thấy webcam RGB"
             hint = self.backend.HINT
-            if devices and (self.mode != "auto" or self.index is not None):
-                hint = "Thử chế độ Tự động và chọn Tự chọn camera."
+            if self.index is not None:
+                hint = "Chọn Tự chọn webcam RGB để thử thiết bị khác."
             self.preview.message(title, f"{hint}\nTự thử lại sau {config.RETRY_SECONDS} giây.")
         else:
             self.preview.message("Không mở được camera", str(data))

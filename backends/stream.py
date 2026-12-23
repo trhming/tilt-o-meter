@@ -10,6 +10,7 @@ import cv2
 
 import config
 from backends import open_camera
+from probe_cameras import Monochrome
 
 
 def fit_frame(frame, limit=config.MAX_SIZE):
@@ -48,7 +49,7 @@ def _capture(device, output, stop, opener, limit):
             deadline = max(deadline + 1 / config.FPS, now)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         try:
-            output.put(str(exc), timeout=0.2)
+            output.put(exc if isinstance(exc, Monochrome) else str(exc), timeout=0.2)
         except queue.Full:
             pass
     finally:
@@ -82,6 +83,8 @@ class Stream:
                 timeout = deadline - time.monotonic()
                 if timeout <= 0 or not self.worker.is_alive():
                     raise OSError("camera ngừng phản hồi") from None
+        if isinstance(item, Monochrome):
+            raise item
         if isinstance(item, str):
             raise OSError(item)
         return item

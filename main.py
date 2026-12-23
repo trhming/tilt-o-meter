@@ -58,7 +58,7 @@ def run(manager, debug=False, once=False, sound=True, mic=False, enter=False, en
                     fps, count, start = count / (now - start), 0, now
                 preview = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                 c = manager.choice
-                label = f"{c.mode.upper()} | {c.device.backend} #{c.device.index} | {fps:.1f} FPS"
+                label = f"RGB | {c.device.backend} #{c.device.index} | {fps:.1f} FPS"
                 cv2.putText(preview, label, (12, 28), cv2.FONT_HERSHEY_SIMPLEX,
                             0.65, (50, 230, 80), 2, cv2.LINE_AA)
                 draw_hud(preview, result)
@@ -83,12 +83,12 @@ def run(manager, debug=False, once=False, sound=True, mic=False, enter=False, en
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--camera", choices=("auto", "ir", "rgb"), default="auto",
-                        help="Chọn tự động hoặc chỉ dùng loại đã chọn.")
+    # Chấp nhận lệnh cũ --camera auto/rgb. Mọi luồng đều phải là RGB.
+    parser.add_argument("--camera", choices=("auto", "rgb"), help=argparse.SUPPRESS)
     parser.add_argument("--rgb-resolution", choices=config.RGB_SIZES, default=config.RGB_DEFAULT,
                         help="Độ phân giải mong muốn của webcam RGB, mặc định 720p.")
     parser.add_argument("--camera-index", type=int, help="Chỉ dùng index này, Linux tương ứng /dev/videoN.")
-    parser.add_argument("--limit", type=int, help="Windows/macOS: quét thủ công các index 0..N-1.")
+    parser.add_argument("--limit", type=int, help="Windows/macOS: chỉ xét index 0..N-1.")
     parser.add_argument("--rescan", action="store_true", help="Bỏ qua cache và đánh giá lại.")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--check-enter", action="store_true", help="Xem hỗ trợ Enter, không chặn phím.")
@@ -129,7 +129,7 @@ def main():
         elif args.block_enter:
             log.info("Enter · %s · %s", selected.name, selected.note)
     backend = backends.current()
-    log.info("%s | OpenCV %s | camera=%s", backend.INFO, cv2.__version__, args.camera)
+    log.info("%s | OpenCV %s | camera=RGB", backend.INFO, cv2.__version__)
     if (args.debug or args.gui) and not backend.HAS_DISPLAY:
         parser.error("Không có màn hình, hãy dùng --headless.")
     with ExitStack() as stack:
@@ -149,7 +149,7 @@ def main():
                 parser.error(f"Không mở được GUI ({exc}). Dùng run.py hoặc cài requirements-gui.txt.")
             return run_gui(backend, args, check)
         preview_size = config.RGB_SIZES[args.rgb_resolution] if args.debug or args.once else None
-        manager = CameraManager(backend, args.camera, args.camera_index, args.rescan,
+        manager = CameraManager(backend, args.camera_index, args.rescan,
                                 args.limit, check, rgb_size=preview_size)
         return run(manager, args.debug, args.once, args.sound, args.mute_mic, args.block_enter, args.enter_method)
 

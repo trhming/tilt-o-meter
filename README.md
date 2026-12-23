@@ -23,9 +23,8 @@ Các file này gọi chung `run.py`. Launcher ưu tiên môi trường `.venv` c
 
 Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. Trên Linux không có màn hình, launcher chuyển sang chạy ngầm. Các chế độ `--headless`, `--once` và `--debug` không cần PyQt6.
 
-- Chọn **Tự động** để ưu tiên IR và cho phép chuyển sang RGB. Chọn **IR** hoặc **RGB** để chỉ thử nguồn khớp chế độ.
-- Chọn **Thiết bị** để cố định một camera. Chọn **Tự chọn camera** để cho phép đổi thiết bị khi mất tín hiệu. **Quét lại** bỏ qua cache và áp dụng các bộ lọc hiện tại.
-- Với webcam thường, chọn **RGB** rồi chọn **Độ phân giải RGB**. Mặc định là **720p (1280 × 720)**, có thể chọn **1080p (1920 × 1080)**. Khi đổi mức, ứng dụng mở lại camera và hiệu chuẩn lại. Chế độ IR giữ cấu hình riêng.
+- Ứng dụng chỉ dùng webcam RGB. Chọn thiết bị cụ thể trong **Webcam RGB** hoặc giữ **Tự chọn webcam RGB** để cho phép đổi webcam khi mất tín hiệu. **Quét lại** bỏ qua cache.
+- Chọn **Độ phân giải** để dùng **720p (1280 × 720)** mặc định hoặc **1080p (1920 × 1080)**. Khi đổi mức, ứng dụng mở lại webcam và hiệu chuẩn lại.
 - Sau khi mở, ứng dụng kiểm tra kích thước khung hình thực và FPS. Nếu mức yêu cầu không đạt khoảng 15 FPS, không đọc được hoặc mất nhận diện mặt so với lúc thử ban đầu, ứng dụng thử mức thấp hơn, cuối cùng quay lại cấu hình gốc. Mục **Độ phân giải** dưới ảnh cho biết kích thước thực mà webcam gửi về.
 - **Lật ngang** chỉ thay đổi hình xem trước. Độ sáng là độ sáng trung bình của hình đã xử lý. Độ phân giải là kích thước đầu vào trước khi thu nhỏ.
 - **Dừng camera** giải phóng thiết bị và dừng thử kết nối. **Bật camera** mở lại. Đóng cửa sổ hoặc nhấn Q/Esc để thoát.
@@ -38,8 +37,7 @@ Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. T
 ./run.sh --debug          # Hiển thị landmark chính, thanh Tilt và các sự kiện
 ./run.sh --silent         # Tắt âm cảnh báo
 ./run.sh --camera-only    # Chỉ xem camera
-./run.sh --camera rgb     # Chỉ dùng RGB, yêu cầu 720p
-./run.sh --camera rgb --rgb-resolution 1080p  # Yêu cầu Full HD
+./run.sh --rgb-resolution 1080p  # Yêu cầu Full HD
 ```
 
 Có thể truyền cùng tham số cho `run.bat`, `./run.command` hoặc `python run.py`.
@@ -74,20 +72,18 @@ Lệnh đầu chấm điểm từng luồng, chọn camera rồi thoát. Mã tho
 | --- | --- |
 | `python main.py` | Chạy không cửa sổ, dừng bằng Ctrl+C |
 | `python main.py --debug --rescan` | Bỏ qua cache, quét lại rồi hiển thị ảnh |
-| `python main.py --camera rgb --debug` | Chỉ dùng camera được nhận dạng là RGB |
-| `python main.py --camera ir --debug` | Chỉ dùng camera nghi là IR, chấp nhận cả BGR gần đơn sắc |
-| `python main.py --camera-index 2 --once` | Chỉ thử index 2, trên Linux là /dev/video2 |
-| `python main.py --limit 12 --once` | Windows/macOS thử thủ công index 0 đến 11, mất thông tin tên |
-| `python probe_cameras.py --show` | Chẩn đoán độc lập từng camera, kể cả luồng bị loại |
+| `python main.py --camera-index 0 --once` | Chỉ thử webcam số 0, trên Linux là /dev/video0 |
+| `python main.py --limit 12 --once` | Windows/macOS chỉ xét thiết bị có index từ 0 đến 11 |
+| `python probe_cameras.py --show` | Kiểm tra độc lập các webcam RGB |
 
-## Cách chọn
+## Cách chọn webcam RGB
 
-- Linux quét V4L2. Windows thử MSMF trước DirectShow, cùng một camera có thể xuất hiện hai lần với index khác nhau. macOS dùng AVFoundation. Nếu thiếu quyền, cấp quyền Camera cho Terminal hoặc IDE rồi chạy lại.
-- Chương trình bỏ qua luồng không mở được, ảnh đứng, quá tối, quá sáng hoặc quá ít tương phản. Tên camera và định dạng đơn sắc chỉ là dấu hiệu nhận dạng IR. Nếu thiếu thông tin, ảnh BGR mặc định được xử lý như RGB.
-- Khi bật Face Landmarker, nguồn thấy mặt ở ít nhất 2 trong 3 mẫu được ưu tiên. Sau đó chương trình ưu tiên luồng đạt khoảng 15 FPS và so điểm IR, độ sáng, FPS. Xem `config.py` để đổi ngưỡng. FPS trong ứng dụng là tốc độ sau giới hạn 20 FPS. Dùng probe để đo tốc độ đọc ban đầu.
-- Chế độ tự động lưu thông số và mã nhận dạng đã băm trong `camera_cache.json`. Ứng dụng kiểm tra lại luồng mỗi lần mở. Tùy chọn loại hoặc index chỉ dùng nguồn khớp yêu cầu và không thay cache.
-- Khi mất luồng, chương trình thử nguồn khác và tăng `CameraManager.generation` khi kết nối thành công. Nếu chưa có nguồn, chương trình thử lại sau 4 giây. Khi luồng hiện tại vẫn tốt, dùng `--rescan` lúc khởi động lại để chọn thiết bị mới.
-- GUI và HUD giữ ảnh RGB đến mức HD đã chọn. MediaPipe và bộ đo hành vi nhận ảnh tối đa 640×480, giữ tỷ lệ. Chế độ chạy ngầm giữ kích thước xử lý cũ và không yêu cầu webcam chuyển sang HD. Ảnh IR được tăng tương phản bằng CLAHE. Ứng dụng không tự bật đèn IR, thay đổi ESS hoặc ghi ảnh. Chỉ probe với `--save DIR` mới lưu ảnh.
+- Linux đọc tên V4L2 và tên giao diện USB để loại cảm biến IR trước khi mở. Nếu có dữ liệu udev, ứng dụng cũng bỏ qua các thiết bị không có chức năng thu hình. Windows thử MSMF rồi DirectShow. macOS dùng AVFoundation. Trên Windows và macOS, cài `cv2-enumerate-cameras` theo tệp requirements của hệ điều hành để lấy danh sách thiết bị.
+- Cả ứng dụng và `probe_cameras.py` đều bỏ qua nguồn có dấu hiệu IR trong tên thiết bị. Nếu driver không cung cấp thông tin nhận dạng, có thể phải mở thử để phát hiện luồng đơn sắc qua định dạng hoặc các kênh màu giống hệt nhau. Để chỉ mở một webcam cụ thể, dùng `--camera-index`.
+- Ứng dụng loại luồng bị đứng, quá tối, cháy sáng hoặc thiếu tương phản. Khi bật Face Landmarker, nguồn thấy mặt ở ít nhất 2 trong 3 mẫu được ưu tiên. Tiếp theo là khả năng duy trì ít nhất 15 FPS. Tốc độ xử lý giới hạn ở 20 FPS. Dùng probe để đo tốc độ đọc ban đầu.
+- Khi tự chọn webcam, ứng dụng kiểm tra lại thông tin trong `camera_cache.json` và bỏ qua cache IR cũ. Các lệnh cũ `--camera auto` và `--camera rgb` đều dùng RGB. Chọn index cụ thể sẽ bỏ qua cache và không ghi đè lên cache.
+- Khi mất luồng, ứng dụng thử webcam RGB khác nếu được phép tự chọn. Nếu chưa có nguồn phù hợp, ứng dụng thử lại sau 4 giây.
+- GUI và HUD giữ ảnh đến mức HD đã chọn. MediaPipe và bộ đo hành vi nhận ảnh tối đa 640×480, giữ tỷ lệ. Chế độ chạy ngầm không yêu cầu webcam chuyển sang HD. Chỉ probe với `--save DIR` mới lưu ảnh.
 
 ## Điểm Tilt và giới hạn
 

@@ -6,7 +6,7 @@ CACHE = Path(__file__).with_name("camera_cache.json")
 FACE_MODEL = Path(__file__).with_name("models") / "face_landmarker.task"
 FPS = 20
 MIN_FPS = 14.5  # Dung sai cho luồng 15 FPS.
-MAX_SIZE = (640, 480)  # Xử lý hành vi và luồng IR
+MAX_SIZE = (640, 480)  # Kích thước tối đa khi xử lý hành vi
 RGB_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080)}
 RGB_DEFAULT = "720p"
 OPEN_TIMEOUT = 12
@@ -18,7 +18,7 @@ SAMPLES = 12
 MIN_BRIGHTNESS = 16
 MAX_BRIGHTNESS = 248
 MIN_CONTRAST = 5
-WEIGHTS = {"ir_name": 40, "mono": 25, "grayscale": 10, "fps": 15, "light": 20, "face": 40}
+WEIGHTS = {"fps": 15, "light": 20, "face": 40}
 
 # Mốc khởi đầu thực nghiệm. Kích thước mặt, EAR và khoảng mày là tỷ lệ.
 CALIBRATION_SECONDS = 6.0
