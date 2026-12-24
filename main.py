@@ -39,6 +39,8 @@ def run(manager, debug=False, once=False, sound=True, mic=False, enter=False, en
                     continue
                 if once:
                     return 0
+                if settings.performance:
+                    manager.stream.set_economy(hidden=not debug)
                 monitor = Monitor(manager.face_check, sound, settings)
                 if manager.face_check:
                     log.info("Nhìn thẳng và ngồi bình thường trong %.0f giây.", config.CALIBRATION_SECONDS)

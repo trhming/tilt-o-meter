@@ -1,6 +1,8 @@
 """Các giá trị khởi đầu cho bản thử camera, cần tinh chỉnh trên phần cứng thật."""
 
-from pathlib import Path
+from backends.paths import data_root
+
+ROOT = data_root()
 
 # Cố định phiên bản và kiểm tra nội dung trước khi MediaPipe đọc tệp.
 FACE_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
@@ -8,12 +10,14 @@ FACE_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmark
 FACE_MODEL_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
 FACE_MODEL_BYTES = 3758596
 
-CACHE = Path(__file__).with_name("camera_cache.json")
-FACE_MODEL = Path(__file__).with_name("models") / "face_landmarker.task"
+CACHE = ROOT / "camera_cache.json"
+FACE_MODEL = ROOT / "models" / "face_landmarker.task"
 USE_BLENDSHAPES = True
-FEEDBACK_FILE = Path(__file__).with_name("samples") / "tilt_feedback.jsonl"
+FEEDBACK_FILE = ROOT / "samples" / "tilt_feedback.jsonl"
 WINDOW_SECONDS = 4.0
 FPS = 20
+ECO_FPS = 15
+ECO_SIZE = (480, 360)
 MIN_FPS = 14.5  # Dung sai cho luồng 15 FPS.
 MAX_SIZE = (640, 480)  # Kích thước tối đa khi xử lý hành vi
 RGB_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080)}
@@ -74,6 +78,6 @@ MUTE_MIC = False
 BLOCK_ENTER = False
 TRIAL_SECONDS = 3
 
-LOCAL_DIR = Path(__file__).with_name("tilt-local")
+LOCAL_DIR = ROOT / "tilt-local"
 SETTINGS_FILE = LOCAL_DIR / "settings.json"
 HISTORY_FILE = LOCAL_DIR / "sessions.json"

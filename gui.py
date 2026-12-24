@@ -10,11 +10,11 @@ from functools import partial
 from threading import Event
 
 import cv2
-from PyQt6.QtCore import QRect, QRectF, QSignalBlocker, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QRect, QRectF, QSignalBlocker, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QFrame,
-    QPushButton, QSizePolicy, QWidget,
+    QMenu, QPushButton, QSizePolicy, QSystemTrayIcon, QWidget,
 )
 
 import config
@@ -24,7 +24,7 @@ from behavior import Monitor
 from dashboard import SessionStats, save_session
 from dashboard_dialog import DashboardDialog
 from feedback import Feedback
-from settings import LIMITS, Settings
+from settings import PROFILE_FIELDS, Settings
 from settings_dialog import SettingsDialog
 from tilt_engine import LABELS
 from backends.stream import Stream
@@ -40,6 +40,7 @@ class Session(QThread):
     def __init__(self, backend, index, rescan, limit, check, rgb_size, settings, stats):
         super().__init__()
         self.settings, self.stats = settings, stats
+        self.background = Event()
         self.cancel = Event()
         self.recalibrate = Event()
         self.sound = config.ALERT_SOUND
@@ -59,10 +60,16 @@ class Session(QThread):
                     continue
                 monitor = Monitor(manager.face_check, self.sound, self.settings)
                 self.frames.clear()
+                economy = None
                 self.status.emit("live", manager.devices, manager.choice)
                 start, count, fps = time.monotonic(), 0, manager.choice.fps
                 try:
                     while not self.cancel.is_set():
+                        mode = (self.background.is_set(), self.settings.performance)
+                        if mode != economy:
+                            economy = mode
+                            if hasattr(manager.stream, "set_economy"):
+                                manager.stream.set_economy(*mode)
                         image = manager.read()
                         if self.recalibrate.is_set() or monitor.settings is not self.settings:
                             self.recalibrate.clear()
@@ -314,6 +321,9 @@ class Window(QWidget):
         header = layout()
         header.addWidget(symbol("pulse", MINT, 34))
         header.addWidget(label("Tilt-O-Meter", "title"))
+        self.profile_name = label("", "muted")
+        header.addWidget(self.profile_name)
+        self.show_profile()
         header.addStretch()
         self.dashboard_button = QPushButton("  Thống kê")
         self.settings_button = QPushButton("  Cài đặt")
@@ -372,8 +382,53 @@ class Window(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.render_frame)
         self.timer.start(33)
+        self.tray_icon = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray_menu = QMenu(self)
+        self.tray_menu.addAction("Mở Tilt-O-Meter", self.restore_window)
+        self.tray_camera = self.tray_menu.addAction("Dừng camera", self.toggle_camera)
+        self.tray_menu.addAction("Mở khóa ngay", self.unlock)
+        self.tray_menu.addSeparator()
+        self.tray_menu.addAction("Thoát", self.close)
+        self.tray_icon.setContextMenu(self.tray_menu)
+        self.tray_icon.setToolTip("Tilt-O-Meter")
+        self.tray_icon.activated.connect(self.tray_activated)
+        self.configure_tray()
         self.initializing = False
         self.restart(args.rescan)
+
+    def show_profile(self):
+        tags = [self.prefs.profile]
+        if self.prefs.adaptive:
+            tags.append("Thích nghi")
+        if self.prefs.performance:
+            tags.append("15 FPS")
+        self.profile_name.setText(" · ".join(tags))
+
+    def configure_tray(self):
+        was_visible = self.tray_icon.isVisible()
+        self.tray_icon.setVisible(self.prefs.tray and QSystemTrayIcon.isSystemTrayAvailable())
+        if was_visible and not self.tray_icon.isVisible() and self.isHidden():
+            self.restore_window()
+
+    def tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            self.restore_window()
+
+    def restore_window(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
+            QTimer.singleShot(0, self.minimize_to_tray)
+
+    def minimize_to_tray(self):
+        if self.isMinimized() and self.prefs.tray:
+            self.configure_tray()
+            if self.tray_icon.isVisible():
+                self.hide()
 
     def open_settings(self):
         self.settings_dialog = self.open_dialog(self.settings_dialog, SettingsDialog)
@@ -422,6 +477,8 @@ class Window(QWidget):
         prefs.save()
         self.save_error.clear()
         old, self.prefs = self.prefs, prefs
+        self.show_profile()
+        self.configure_tray()
         self.controls_os.settings = prefs
         self.tilt.set_thresholds(prefs)
         if mode_changed:
@@ -439,7 +496,7 @@ class Window(QWidget):
             self.resolution.setCurrentIndex(self.resolution.findData(prefs.resolution))
             if self.running:
                 self.restart(True)
-        elif any(getattr(old, k) != getattr(prefs, k) for k in LIMITS):
+        elif old.profile != prefs.profile or any(getattr(old, k) != getattr(prefs, k) for k in PROFILE_FIELDS):
             if self.session:
                 self.session.settings = prefs
             self.recalibrate()
@@ -636,7 +693,7 @@ class Window(QWidget):
     def save_feedback(self, key):
         now = time.monotonic()
         try:
-            if not self.feedback.save(self.reading, key, now):
+            if not self.feedback.save(self.reading, key, now, self.prefs):
                 return
             if self.dashboard_dialog and self.dashboard_dialog.isVisible():
                 self.dashboard_dialog.feedback[key] += 1
@@ -687,6 +744,7 @@ class Window(QWidget):
     def restart(self, rescan=False):
         self.controls_os.cancel_trial()
         self.rescanning = rescan
+        self.tray_camera.setText("Dừng camera" if self.running else "Bật camera")
         self.toggle.setText("  Dừng camera" if self.running else "  Bật camera")
         self.toggle.setIcon(QIcon(icon("stop" if self.running else "play")))
         self.show_status("scan" if self.running else "paused", self.devices, None)
@@ -753,6 +811,7 @@ class Window(QWidget):
         else:
             self.preview.message("Không mở được camera", str(data))
             self.running = False
+            self.tray_camera.setText("Bật camera")
             self.toggle.setText("  Bật camera")
             self.toggle.setIcon(QIcon(icon("play")))
 
@@ -800,13 +859,22 @@ class Window(QWidget):
         self.tilt.problem.setVisible(bool(problem))
 
     def render_frame(self):
-        self.refresh_actions()
+        background = not self.isVisible() or self.isMinimized()
+        if self.session:
+            if background:
+                self.session.background.set()
+            else:
+                self.session.background.clear()
+        if not background:
+            self.refresh_actions()
         if self.state == "live" and self.session and self.session.frames:
             image, fps, reading, settings = self.session.frames.pop()
             if settings is not self.session.settings:
                 return
             self.reading = reading
             self.controls_os.update(reading)
+            if background:
+                return
             self.tilt.display(reading)
             self.preview.show_frame(image)
             self.values[0].setText(f"{fps:.1f} FPS")
@@ -830,6 +898,7 @@ class Window(QWidget):
             super().keyPressEvent(event)
 
     def closeEvent(self, event):
+        self.tray_icon.hide()
         self.running = False
         self.timer.stop()
         self.controls_os.close()
@@ -846,6 +915,8 @@ class Window(QWidget):
             except OSError as exc:
                 logging.warning("Không lưu được thống kê: %s", exc)
         event.accept()
+        if self.property("quitOnClose"):
+            QApplication.quit()
 
 
 def create_app():
@@ -859,6 +930,8 @@ def create_app():
 
 def run_gui(app, backend, args, check):
     window = Window(backend, args, check)
+    window.setProperty("quitOnClose", True)
+    app.setQuitOnLastWindowClosed(False)
     signal.signal(signal.SIGINT, lambda *_: window.close())
     window.show()
     return app.exec()

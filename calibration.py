@@ -1,6 +1,7 @@
 """Đếm thời gian có khuôn mặt hợp lệ, lấy trung vị để giảm ảnh hưởng ngoại lệ."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import exp
 
 import numpy as np
 
@@ -28,7 +29,8 @@ class Calibration:
         self.samples = []
         self.expressions = []
         self.elapsed = 0.0
-        self.baseline = None
+        self.baseline = self.original = None
+        self.stable = 0.0
 
     @property
     def progress(self):
@@ -63,5 +65,34 @@ class Calibration:
                 expression = tuple(neutral)
             self.baseline = Baseline(size, brow, (left, right), noise + 6 * mad[4], turn, look_down,
                                      *limits, expression, gains)
+            self.original = self.baseline
             self.samples.clear()
             self.expressions.clear()
+
+    def adapt(self, face, levels, score, dt):
+        """Chỉ cập nhật khi tín hiệu yếu liên tục, luôn giới hạn theo lần đo đầu."""
+        base, start = self.baseline, self.original
+        if (not 0 < dt <= config.MAX_FRAME_GAP or score >= 10 or not face.eyes_ok or face.smile
+                or face.look_down >= config.EYE_LOOK_DOWN or max(levels.values(), default=0) >= .6
+                or abs(face.turn - base.turn) >= base.turn_gain * .5
+                or abs(face.size / start.size - 1) > .10
+                or abs(face.brow / start.brow - 1) > .07
+                or any(abs(x / y - 1) > .12 for x, y in zip(face.ears, start.ears))
+                or bool(face.expression) != bool(base.expression)):
+            self.stable = 0
+            return
+        self.stable += dt
+        if self.stable < 3:
+            return
+        alpha = 1 - exp(-dt / 45)
+
+        def move(old, sample, initial, limit):
+            delta = old + alpha * (sample - old) - initial
+            return initial + max(-limit, min(limit, delta))
+
+        eyes = tuple(move(x, y, z, .07 * z) for x, y, z in zip(base.ears, face.ears, start.ears))
+        expression = tuple(move(x, y, z, .04) for x, y, z in
+                           zip(base.expression, face.expression, start.expression))
+        self.baseline = replace(base, size=move(base.size, face.size, start.size, .05 * start.size),
+                                brow=move(base.brow, face.brow, start.brow, .03 * start.brow),
+                                ears=eyes, expression=expression)

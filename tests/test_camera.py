@@ -195,6 +195,9 @@ class SelectionTests(unittest.TestCase):
 
     def test_truncated_linux_name_and_metadata(self):
         root = self.cache.parent
+        import probe_cameras
+        original_read = probe_cameras._read
+        props = {}
         for i, kind in enumerate(("FHD", "FHD", "IR", "IR")):
             node = root / f"video{i}"
             (node / "device").mkdir(parents=True)
@@ -202,9 +205,14 @@ class SelectionTests(unittest.TestCase):
             (node / "device/interface").write_text(f"USB2.0 {kind} UVC WebCam")
             (node / "dev").write_text(f"81:{i}")
             caps = ":" if i % 2 else ":capture:"
-            (root / f"c81:{i}").write_text("E:ID_V4L_CAPABILITIES=" + caps)
-        self.assertEqual(list(linux_devices(root, root, root)),
-                         [(str(root / "video0"), "USB2.0 FHD UVC WebCam")])
+            props[f"c81:{i}"] = f"E:ID_V4L_CAPABILITIES={caps}"
+
+        # Dấu hai chấm của udev không hợp lệ trong tên tệp trên Windows.
+        def read(path):
+            return props[path.name] if path.name in props else original_read(path)
+        with patch.object(probe_cameras, "_read", read):
+            self.assertEqual(list(linux_devices(root, root, root)),
+                             [(str(root / "video0"), "USB2.0 FHD UVC WebCam")])
 
     def test_limit_does_not_discard_ir_names(self):
         devices = [SimpleNamespace(index=i, name=name, path="") for i, name in
@@ -243,6 +251,19 @@ class ProcessTests(unittest.TestCase):
                 stream.read(config.OPEN_TIMEOUT)
         finally:
             stream.close()
+
+    def test_economy_changes_transfer_size_after_probe(self):
+        stream = Stream(SECOND, simulated_capture)
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.read(config.OPEN_TIMEOUT)[1].shape[1], 640)
+        for hidden, expected in ((True, 480), (False, 640)):
+            stream.set_economy(hidden)
+            for _ in range(4):
+                _, frame, _, size = stream.read()
+                if frame.shape[1] == expected:
+                    break
+            self.assertEqual(size, (960, 640))
+            self.assertEqual(frame.shape[1], expected)
 
     def test_real_worker_frame_and_timeout(self):
         for device in (SECOND, RGB):

@@ -1,0 +1,63 @@
+name: Desktop tests and packages
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux
+            artifact: dist/*.AppImage
+          - os: windows-latest
+            platform: windows
+            artifact: dist/*.exe
+          - os: macos-latest
+            platform: macos
+            artifact: dist/*-macOS.zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      QT_QPA_PLATFORM: offscreen
+      QT_QPA_PLATFORMTHEME: generic
+      MPLBACKEND: Agg
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install Linux runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libportaudio2 lua5.4
+      - run: python -m pip install -r requirements-${{ matrix.platform }}.txt -r requirements-gui.txt -r requirements-build.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python distribution/build.py
+      - name: Test Linux package
+        if: runner.os == 'Linux'
+        run: dist/Tilt-O-Meter-x86_64.AppImage --appimage-extract-and-run --self-test
+      - name: Test Windows package
+        if: runner.os == 'Windows'
+        run: |
+          $proc = Start-Process -FilePath .\dist\Tilt-O-Meter.exe -ArgumentList '--self-test' -PassThru -Wait
+          exit $proc.ExitCode
+      - name: Test macOS package
+        if: runner.os == 'macOS'
+        run: dist/Tilt-O-Meter.app/Contents/MacOS/Tilt-O-Meter --self-test
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: Tilt-O-Meter-${{ matrix.platform }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error

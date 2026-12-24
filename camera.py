@@ -129,6 +129,7 @@ class CameraManager:
                     fourcc=c.fmt, resolution=c.size, fps=round(c.fps, 1),
                     face_check=bool(self.face_check), face=c.face)
         try:
+            tmp.parent.mkdir(parents=True, exist_ok=True)
             tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
             tmp.replace(self.cache)
         except OSError as exc:

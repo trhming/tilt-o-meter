@@ -85,6 +85,73 @@ class GuiTests(unittest.TestCase):
         self.wait_for(lambda: w.state == "live" and w.details[0].text().startswith(mode)
                       and not w.preview.image.isNull())
 
+    def test_profile_switch_preserves_edits_and_only_activates_when_saved(self):
+        w = self.window
+        w.settings_button.click()
+        d = w.settings_dialog
+        d.fields["squint"].setValue(81)
+        d.profile.setCurrentText("Working")
+        self.assertEqual(d.fields["squint"].value(), 70)
+        d.fields["squint"].setValue(61)
+        d.profile.setCurrentText("Streaming")
+        self.assertTrue(d.fields["performance"].isChecked())
+        self.assertEqual(w.prefs.profile, "Gaming")
+        d.profile.setCurrentText("Gaming")
+        self.assertEqual(d.fields["squint"].value(), 81)
+        d.profile.setCurrentText("Working")
+        d.save.click()
+        saved = Settings.load()
+        self.assertEqual(saved.squint, 61)
+        self.assertEqual(saved.switch("Gaming").squint, 81)
+        self.assertTrue(w.session.settings.adaptive)
+        self.assertIn("Working", w.profile_name.text())
+
+    def test_tray_unavailable_keeps_taskbar_and_hidden_tracking(self):
+        w = self.window
+        with patch("gui.QSystemTrayIcon.isSystemTrayAvailable", return_value=False):
+            w.apply_settings(Settings(tray=True, performance=True))
+            w.showMinimized()
+            QTest.qWait(90)
+            self.assertTrue(w.isVisible())
+            self.assertTrue(w.session.background.is_set())
+            w.restore_window()
+            self.wait_for(lambda: not w.session.background.is_set())
+        self.assertTrue(w.session.settings.performance)
+
+    def test_tray_menu_pause_restore_and_unlock(self):
+        w = self.window
+        with patch("gui.QSystemTrayIcon.isSystemTrayAvailable", return_value=True), \
+                patch.object(w.tray_icon, "setVisible"), patch.object(w.tray_icon, "isVisible", return_value=True):
+            w.apply_settings(Settings(tray=True))
+            w.showMinimized()
+            self.wait_for(lambda: w.isHidden())
+            self.assertTrue(w.running)
+            w.tray_camera.trigger()
+            self.assertFalse(w.running)
+            w.tilt.mic.setChecked(True)
+            w.tray_menu.actions()[2].trigger()
+            self.assertFalse(w.controls_os.mic)
+            w.tray_menu.actions()[0].trigger()
+            self.assertTrue(w.isVisible())
+
+    def test_feedback_suggestions_are_opt_in_and_cancelable(self):
+        from feedback import Report
+        w = self.window
+        w.settings_button.click()
+        dialog = w.settings_dialog
+        report = Report(changes={"lean": 110, "squint": 90})
+        report.counts.update(normal=5, tilt=5)
+        with patch("settings_dialog.analyze", return_value=report):
+            dialog.analysis.click()
+        feedback = dialog.report_dialog
+        feedback.choices["squint"].click()
+        feedback.apply.click()
+        self.assertEqual(dialog.fields["squint"].value(), 90)
+        self.assertEqual(dialog.fields["lean"].value(), 100)
+        dialog.reject()
+        self.assertEqual(w.prefs, Settings())
+        self.assertFalse(config.SETTINGS_FILE.exists())
+
     def test_settings_validate_apply_restore_and_cancel(self):
         w = self.window
         w.settings_button.click()

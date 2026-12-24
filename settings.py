@@ -2,7 +2,7 @@
 
 import json
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -15,6 +15,14 @@ LIMITS = {key: (50, 150) for key in SENSORS}
 LIMITS.update(alert=(10, 97), mic_at=(11, 98), enter_at=(12, 99), high_at=(13, 100),
               mic_seconds=(1, 60), both_seconds=(1, 60), high_seconds=(1, 60),
               decay=(2, 30), cooldown=(1, 180))
+
+
+PROFILES = {
+    "Gaming": {},
+    "Working": dict(lean=75, brow=85, squint=70, jerk=85, alert=65, adaptive=True),
+    "Streaming": dict(press=65, open=60, shake=80, jerk=85, performance=True),
+}
+PROFILE_FIELDS = (*LIMITS, "adaptive", "performance")
 
 
 def write_json(path, data):
@@ -59,6 +67,11 @@ class Settings:
     enter_method: str = "auto"
     enter_mode: str = "standard"
     save_history: bool = False
+    adaptive: bool = False
+    performance: bool = False
+    tray: bool = False
+    profile: str = "Gaming"
+    profiles: dict = field(default_factory=dict)
 
     def __post_init__(self):
         for name, (lower, upper) in LIMITS.items():
@@ -77,8 +90,26 @@ class Settings:
         if self.resolution not in config.RGB_SIZES or not isinstance(self.enter_method, str):
             raise ValueError("Thiết bị không hợp lệ.")
         if any(type(v) is not bool for v in (self.sound, self.mirror, self.remember_actions,
-                                             self.mute_mic, self.block_enter, self.save_history)):
+                                             self.mute_mic, self.block_enter, self.save_history,
+                                             self.adaptive, self.performance, self.tray)):
             raise ValueError("Tùy chọn bật/tắt không hợp lệ.")
+
+        if self.profile not in PROFILES or not isinstance(self.profiles, dict):
+            raise ValueError("Hồ sơ không hợp lệ.")
+        for name, values in self.profiles.items():
+            if (name not in PROFILES or name == self.profile or not isinstance(values, dict)
+                    or set(values) != set(PROFILE_FIELDS)):
+                raise ValueError("Dữ liệu hồ sơ không hợp lệ.")
+            Settings(**values)
+
+    def switch(self, name):
+        if name == self.profile:
+            return self
+        saved = self.profiles.copy()
+        saved[self.profile] = {key: getattr(self, key) for key in PROFILE_FIELDS}
+        target = Settings(**saved.pop(name, PROFILES[name]))
+        return replace(self, profile=name, profiles=saved,
+                       **{key: getattr(target, key) for key in PROFILE_FIELDS})
 
     @property
     def reset(self):

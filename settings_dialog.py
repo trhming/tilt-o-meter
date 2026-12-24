@@ -2,17 +2,19 @@
 
 from dataclasses import replace
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSignalBlocker, Qt
 from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QPushButton, QSlider,
                              QSpinBox, QTabWidget, QWidget)
 
 import config
-from settings import LIMITS, SENSORS, Settings
+from feedback import analyze
+from feedback_dialog import FeedbackDialog
+from settings import LIMITS, SENSORS, PROFILE_FIELDS, PROFILES, Settings
 from ui_common import DevicePicker, MINT, label, layout, separator, symbol
 
 FORM_STYLE = """
 QTabWidget::pane {background:#191d23; border:1px solid #30363e; border-radius:12px}
-QTabBar::tab {background:#1c2229; border-radius:8px; margin-right:5px; padding:10px 16px; color:#a1abb8; margin-bottom:6px}
+QTabBar::tab {background:#1c2229; border-radius:8px; margin-right:5px; padding:10px 12px; color:#a1abb8; margin-bottom:6px}
 QTabBar::tab:hover {background:#28303a; color:#eef2f6}
 QTabBar::tab:selected {background:#1b3633; color:#65e5bf; border-radius:8px}
 QSpinBox {background:#101419; border:1px solid #353d47; border-radius:7px;
@@ -42,6 +44,7 @@ class SettingsDialog(QDialog):
         box.addLayout(title)
         self.tabs = QTabWidget()
         box.addWidget(self.tabs, 1)
+        self.profiles_page()
         self.sensitivity()
         self.thresholds()
         self.enter_controls()
@@ -51,7 +54,7 @@ class SettingsDialog(QDialog):
         box.addWidget(self.notice)
         buttons = layout()
         self.defaults = QPushButton("Khôi phục mặc định")
-        self.defaults.clicked.connect(lambda: self.fill(Settings(), restoring=True))
+        self.defaults.clicked.connect(self.reset_defaults)
         buttons.addWidget(self.defaults)
         buttons.addStretch()
         cancel = QPushButton("Hủy")
@@ -94,6 +97,100 @@ class SettingsDialog(QDialog):
         row.addWidget(slider, 1)
         row.addWidget(field)
         return row
+
+    def profiles_page(self):
+        box = self.page("Hồ sơ")
+        box.addWidget(label("Hồ sơ sử dụng", "heading"))
+        self.profile = DevicePicker()
+        self.profile.addItems(PROFILES)
+        self.profile.currentTextChanged.connect(self.choose_profile)
+        box.addWidget(self.profile)
+        hint = label("Mỗi hồ sơ có độ nhạy, ngưỡng, thời gian và hai tùy chọn dưới đây riêng. "
+                     "Các lựa chọn mic và Enter dùng chung.", "muted")
+        hint.setWordWrap(True)
+        box.addWidget(hint)
+        box.addWidget(separator())
+        for key, name, detail in (
+            ("adaptive", "Hiệu chuẩn thích nghi",
+             "Cập nhật chậm tư thế và nét mặt trung tính khi bạn ngồi ổn định. Giới hạn theo lần hiệu chuẩn đầu."),
+            ("performance", "Tiết kiệm CPU",
+             "Giới hạn 15 FPS, xử lý ảnh tối đa 480 × 360. Khi thu nhỏ, giảm cả dữ liệu ảnh chuyển giữa các tiến trình.")):
+            self.fields[key] = QCheckBox(name)
+            box.addWidget(self.fields[key])
+            text = label(detail, "muted")
+            text.setWordWrap(True)
+            box.addWidget(text)
+        box.addWidget(separator())
+        self.report_dialog = None
+        self.analysis = QPushButton("Phân tích phản hồi")
+        self.analysis.clicked.connect(self.analyze_feedback)
+        box.addWidget(self.analysis)
+        tip = label("So sánh nhãn Bình thường và Đang cay để xem gợi ý chỉnh độ nhạy.", "muted")
+        tip.setWordWrap(True)
+        box.addWidget(tip)
+        box.addStretch()
+
+    def draft_profile(self):
+        return replace(self.draft, **{key: self.value(key) for key in PROFILE_FIELDS})
+
+    def choose_profile(self, name):
+        try:
+            self.draft = self.draft_profile().switch(name)
+        except ValueError as exc:
+            with QSignalBlocker(self.profile):
+                self.profile.setCurrentText(self.draft.profile)
+            self.error(exc)
+            return
+        self.fill_profile()
+
+    def fill_profile(self):
+        with QSignalBlocker(self.profile):
+            self.profile.setCurrentText(self.draft.profile)
+        for key in PROFILE_FIELDS:
+            self.set_value(key, getattr(self.draft, key))
+        self.notice.setStyleSheet("")
+        self.notice.setText("Đổi hồ sơ hoặc thông số nhận diện sẽ đặt lại điểm và hiệu chuẩn lại.")
+
+    def reset_defaults(self):
+        # Chỉ đặt lại hồ sơ hiện tại và tùy chọn chung. Giữ các hồ sơ khác.
+        name = self.draft.profile
+        self.fill(Settings(profile=name, profiles=self.draft.profiles, **PROFILES[name]), restoring=True)
+
+    def analyze_feedback(self):
+        try:
+            prefs = self.draft_profile()
+            report = analyze(prefs)
+        except (OSError, ValueError) as exc:
+            self.error(exc)
+            return
+        if self.report_dialog:
+            self.report_dialog.close()
+        dialog = self.report_dialog = FeedbackDialog(self, prefs, report)
+
+        def apply_selected():
+            try:
+                if self.draft_profile() != prefs:
+                    raise ValueError("Hồ sơ đã thay đổi. Hãy phân tích lại trước khi áp dụng.")
+            except ValueError as exc:
+                self.error(exc)
+                return
+            for key, checkbox in dialog.choices.items():
+                if checkbox.isChecked():
+                    self.set_value(key, report.changes[key])
+            self.tabs.setCurrentIndex(1)
+
+        dialog.accepted.connect(apply_selected)
+        dialog.finished.connect(self.close_report)
+        dialog.show()
+
+    def close_report(self):
+        dialog, self.report_dialog = self.report_dialog, None
+        dialog.deleteLater()
+
+    def done(self, result):
+        if self.report_dialog:
+            self.report_dialog.close()
+        super().done(result)
 
     def sensitivity(self):
         box = self.page("Độ nhạy")
@@ -213,6 +310,10 @@ class SettingsDialog(QDialog):
             self.fields[key] = QCheckBox(text)
             box.addWidget(self.fields[key])
         box.addWidget(separator())
+        self.fields["tray"] = QCheckBox("Ẩn vào khay hệ thống khi thu nhỏ")
+        box.addWidget(self.fields["tray"])
+        box.addWidget(label("Nếu máy không có khay hệ thống, cửa sổ vẫn ở thanh tác vụ.", "muted"))
+        box.addWidget(separator())
         box.addWidget(label("Lưu trên máy này", "heading"))
         for key, name, detail in (
             ("remember_actions", "Nhớ lựa chọn mic và Enter khi mở lại GUI",
@@ -227,25 +328,35 @@ class SettingsDialog(QDialog):
             box.addSpacing(6)
         box.addStretch()
 
+    def set_value(self, key, value):
+        field = self.fields[key]
+        if isinstance(field, QCheckBox):
+            field.setChecked(value)
+        else:
+            field.setValue(value)
+
+    def value(self, key):
+        field = self.fields[key]
+        return field.isChecked() if isinstance(field, QCheckBox) else field.value()
+
     def fill(self, prefs, restoring=False):
         self.restoring = restoring
-        for key, field in self.fields.items():
-            value = getattr(prefs, key)
-            if isinstance(field, QCheckBox):
-                field.setChecked(value)
-            else:
-                field.setValue(value)
+        self.draft = prefs
+        self.fill_profile()
+        for key in self.fields.keys() - set(PROFILE_FIELDS):
+            self.set_value(key, getattr(prefs, key))
         self.resolution.setCurrentIndex(self.resolution.findData(prefs.resolution))
         self.enter_mode.setCurrentIndex(self.enter_mode.findData(prefs.enter_mode))
         self.update_mode_info()
-        self.notice.setStyleSheet("")
-        self.notice.setText("Đổi độ nhạy, ngưỡng hoặc thời gian sẽ đưa điểm về 0 và hiệu chuẩn lại.")
+
+    def error(self, exc):
+        self.notice.setStyleSheet("color:#ffac82")
+        self.notice.setText(str(exc))
 
     def submit(self):
-        data = {k: v.isChecked() if isinstance(v, QCheckBox) else v.value()
-                for k, v in self.fields.items()}
-        data["resolution"] = self.resolution.currentData()
-        data["enter_mode"] = self.enter_mode.currentData()
+        data = {k: self.value(k) for k in self.fields}
+        data.update(profile=self.draft.profile, profiles=self.draft.profiles,
+                    resolution=self.resolution.currentData(), enter_mode=self.enter_mode.currentData())
         # Giữ các thay đổi bên cửa sổ chính khi hộp thoại đang mở.
         if not self.restoring:
             data = {k: v for k, v in data.items() if v != getattr(self.initial, k)}
@@ -253,7 +364,6 @@ class SettingsDialog(QDialog):
             prefs = replace(self.parent().prefs, **data)
             self.parent().apply_settings(prefs)
         except (ValueError, OSError) as exc:
-            self.notice.setStyleSheet("color:#ffac82")
-            self.notice.setText(str(exc))
+            self.error(exc)
             return
         self.accept()

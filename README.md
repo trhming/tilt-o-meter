@@ -42,6 +42,24 @@ Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. T
 
 Có thể truyền cùng tham số cho `run.bat`, `./run.command` hoặc `python run.py`.
 
+### Hồ sơ và hiệu năng
+
+Mở **Cài đặt → Hồ sơ**. Mỗi hồ sơ giữ riêng 8 mức độ nhạy, các ngưỡng, thời gian can thiệp, tốc độ giảm điểm, hiệu chuẩn thích nghi và chế độ tiết kiệm CPU. Khi nâng cấp, cấu hình cũ trở thành hồ sơ Gaming. Các mức dưới đây là gợi ý ban đầu, bạn có thể chỉnh lại.
+
+| Hồ sơ | Thay đổi ban đầu |
+| --- | --- |
+| Gaming | Giữ cấu hình mặc định, tối đa 20 FPS |
+| Working | Nhoài 75%, nhíu mày 85%, nheo mắt 70%, giật đầu 85%, cảnh báo từ 65 điểm, bật hiệu chuẩn thích nghi |
+| Streaming | Mím môi 65%, há miệng 60%, lắc đầu 80%, giật đầu 85%, bật tiết kiệm CPU |
+
+**Lưu cài đặt** lưu cả các hồ sơ bạn vừa chỉnh và kích hoạt hồ sơ đang chọn. **Hủy** bỏ thay đổi đang soạn. **Khôi phục mặc định** đặt lại hồ sơ đang chọn cùng các tùy chọn chung, giữ các hồ sơ còn lại. Mic, Enter và chế độ Standard/Strict dùng chung. Chuyển hồ sơ không tự bật thêm can thiệp.
+
+![Chọn hồ sơ và chỉnh hiệu năng](docs/profiles.png)
+
+- **Hiệu chuẩn thích nghi** bắt đầu điều chỉnh sau ít nhất 3 giây ổn định với điểm dưới 10. Ứng dụng dùng trung bình trượt theo thời gian, hằng số 45 giây. So với lần hiệu chuẩn đầu, mức điều chỉnh tối đa là 5% cho kích thước mặt, 3% cho khoảng mày, 7% cho độ mở mỗi mắt và 0,04 cho hệ số biểu cảm. Mất dấu, chớp mắt, cười rõ, nhìn xuống rõ hoặc tín hiệu mạnh sẽ ngắt chuỗi ổn định. Dữ liệu nền này chỉ ở trong bộ nhớ.
+- **Tiết kiệm CPU** giới hạn ở 15 FPS sau khi chọn camera, ảnh nhận diện tối đa 480 × 360. Cửa sổ vẫn xem trước ở độ phân giải đã chọn. Khi thu nhỏ hoặc chạy ngầm, ứng dụng cũng giảm kích thước ảnh chuyển giữa hai tiến trình. Thử tắt chế độ này nếu các chi tiết nhỏ quanh mắt khó nhận diện.
+- **Cài đặt → Ứng dụng → Ẩn vào khay hệ thống khi thu nhỏ** cho phép thu nhỏ cửa sổ nhưng vẫn đo điểm, phát cảnh báo và thực hiện các can thiệp đã bật. Nhấn biểu tượng để mở lại. Menu chuột phải có nút dừng camera, mở khóa ngay và thoát. Nếu không phát hiện khay hệ thống, cửa sổ vẫn nằm trên thanh tác vụ. Nút đóng cửa sổ chính luôn thoát ứng dụng.
+
 ### Cài đặt
 
 Mở **Cài đặt** ở góc trên cửa sổ. Bạn có thể giữ cửa sổ này mở trong lúc theo dõi.
@@ -50,7 +68,7 @@ Mở **Cài đặt** ở góc trên cửa sổ. Bạn có thể giữ cửa sổ
 - **Điểm và thời gian** cho chỉnh ngưỡng cảnh báo, tắt mic, chặn Enter, mức Tilt rất cao, thời gian can thiệp, tốc độ giảm điểm và khoảng nghỉ giữa các cảnh báo. Bốn ngưỡng phải tăng dần. Thời gian can thiệp không được giảm khi lên mức cao hơn. Tổng thời gian hai mức cuối tối đa 90 giây để bộ chặn Enter trên Wayland kịp nhả trước giới hạn dự phòng.
 - **Ứng dụng** cho chọn độ phân giải, lật ảnh, âm báo, ghi nhớ các can thiệp và lưu lịch sử. Ba tùy chọn đầu cũng được lưu ngay nếu bạn đổi trực tiếp trên cửa sổ chính.
 
-Nhấn **Lưu cài đặt** để áp dụng. Đổi độ nhạy, ngưỡng hoặc thời gian sẽ kết thúc can thiệp đang chạy, đưa điểm về 0 và hiệu chuẩn lại. Thống kê của phiên vẫn được giữ. Để đặt lại cấu hình đã lưu, chọn **Khôi phục mặc định** rồi **Lưu cài đặt**.
+Nhấn **Lưu cài đặt** để áp dụng. Đổi hồ sơ, chế độ hiệu năng, hiệu chuẩn thích nghi, độ nhạy, ngưỡng hoặc thời gian sẽ kết thúc can thiệp đang chạy, đưa điểm về 0 và hiệu chuẩn lại. Thống kê của phiên vẫn được giữ. Để đặt lại cấu hình đã lưu, chọn **Khôi phục mặc định** rồi **Lưu cài đặt**.
 
 Cấu hình nằm trong `tilt-local/settings.json`. Khi tệp thiếu hoặc không hợp lệ, ứng dụng dùng giá trị mặc định. Các tham số dòng lệnh như `--rgb-resolution` và `--silent` ưu tiên cho lần chạy đó. Chế độ headless và HUD đọc các ngưỡng, độ nhạy và âm báo đã lưu. Muốn bật can thiệp ở hai chế độ này, dùng `--mute-mic` hoặc `--block-enter`.
 
@@ -149,9 +167,21 @@ Rung bàn được suy ra từ rung camera, nên camera gắn riêng có thể b
 
 Sau hiệu chuẩn, giữ mặt trong khung hình khoảng 4 giây. Khi hai nút trong mục **Phản hồi** sáng lên, bấm **Tôi đang cay** hoặc **Tôi bình thường** theo cảm nhận trong vài giây vừa qua. Nên ghi cả những lúc bạn đang tập trung, nói chuyện hoặc cười mà vẫn bình tĩnh, kể cả khi điểm trên màn hình cao.
 
-- Mỗi lần bấm lưu một dòng trong `samples/tilt_feedback.jsonl`. Dòng này gồm nhãn, phiên bản, trạng thái sử dụng blendshapes, tên cột, mốc thời gian tương đối và mức tín hiệu đã chuẩn hóa của khoảng 4 giây vừa qua. Không lưu hình, âm thanh hay tọa độ khuôn mặt.
+- Mỗi lần bấm lưu một dòng trong `samples/tilt_feedback.jsonl`. Dòng này gồm nhãn, phiên bản, trạng thái sử dụng blendshapes, hồ sơ, độ nhạy, hai chế độ hiệu chuẩn và hiệu năng, tên cột, mốc thời gian tương đối và mức tín hiệu đã chuẩn hóa của khoảng 4 giây vừa qua. Không lưu hình, âm thanh hay tọa độ khuôn mặt.
 - Hai lần gắn nhãn liên tiếp không dùng chung khung hình. Không ghi tệp khi chưa bấm nút. Thư mục `samples/` đã được Git bỏ qua. Xóa tệp khi muốn bỏ dữ liệu đã ghi.
-- Phản hồi chưa tự huấn luyện mô hình, thay đổi điểm hay kích hoạt tắt mic và chặn Enter. Ứng dụng kết hợp hiệu chuẩn đầu phiên với mức độ nhạy bạn đã chọn.
+- Phản hồi chỉ dùng cho báo cáo và gợi ý tại máy. Không tự huấn luyện model hoặc kích hoạt mic và Enter.
+
+### Phân tích phản hồi
+
+Mở **Cài đặt → Hồ sơ → Phân tích phản hồi**. Mỗi đoạn 4 giây đóng góp tối đa một lần cho mỗi tín hiệu đạt ngưỡng, kể cả khi hành vi đó chưa đủ điều kiện cộng điểm. Báo cáo so sánh hai nhóm nhãn của cùng hồ sơ, độ nhạy, chế độ hiệu chuẩn và hiệu năng. Dòng cũ thiếu cấu hình, dòng hỏng hoặc khác cấu hình được bỏ qua. Thống kê chung vẫn đếm các nhãn cũ.
+
+Khi có ít nhất 3 đoạn cho mỗi nhãn, ứng dụng có thể gợi ý tăng hoặc giảm tối đa 10 điểm phần trăm cho từng thanh. Tín hiệu thường gặp ở nhóm bình thường và xuất hiện với tần suất tương tự hoặc thấp hơn ở nhóm đang cay có thể được đề xuất giảm. Nếu một tín hiệu thường suýt đạt ngưỡng trong nhóm đang cay và hiếm gặp ở nhóm bình thường, ứng dụng có thể đề xuất tăng. Nheo mắt và lắc đầu không được đề xuất tăng vì các mức dưới ngưỡng đã bị lọc.
+
+Đây là gợi ý dựa trên tần suất, không phải số đo độ chính xác. Chọn mục muốn thử, bấm **Dùng mục đã chọn**, xem lại **Độ nhạy** rồi **Lưu cài đặt**. Với cấu hình mới, cần thu thêm phản hồi phù hợp.
+
+![Báo cáo phản hồi với dữ liệu minh họa](docs/feedback.png)
+
+*Hình dùng dữ liệu mô phỏng.*
 
 ## Tạm tắt mic và chặn Enter
 
@@ -229,3 +259,26 @@ File `models/face_landmarker.task` dùng [MediaPipe Face Landmarker](https://ai.
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Đóng gói ứng dụng desktop
+
+Dùng Python 3.12 trong môi trường ảo riêng trên từng nền tảng. Thay `linux` bằng `windows` hoặc `macos` khi cần.
+
+```bash
+python -m pip install -r requirements-linux.txt -r requirements-gui.txt -r requirements-build.txt
+python distribution/build.py
+```
+
+| Hệ điều hành | Gói trong `dist/` | Thư mục dữ liệu khi chạy bản đóng gói |
+| --- | --- | --- |
+| Windows | `Tilt-O-Meter.exe` | `%LOCALAPPDATA%/Tilt-O-Meter` |
+| Linux | `Tilt-O-Meter-<kiến trúc>.AppImage` | `$XDG_DATA_HOME/Tilt-O-Meter`, mặc định `~/.local/share/Tilt-O-Meter` |
+| macOS | `Tilt-O-Meter.app` và `Tilt-O-Meter-macOS.zip` | `~/Library/Application Support/Tilt-O-Meter` |
+
+Bản đóng gói mở GUI mặc định và tải model đã xác minh ở lần đo đầu. Các đường dẫn tương đối cho model, cài đặt, lịch sử và phản hồi nằm dưới thư mục dữ liệu tương ứng. Khi chạy mã nguồn, các tệp vẫn nằm trong thư mục dự án. Các gói thử nghiệm chưa có chữ ký phát hành hoặc công chứng macOS.
+
+Trên Linux, công cụ build tải [appimagetool](https://github.com/AppImage/appimagetool) và [type2-runtime](https://github.com/AppImage/type2-runtime) từ GitHub Releases, đối chiếu SHA-256 trước khi sử dụng. Có thể cung cấp sẵn hai đường dẫn qua `APPIMAGETOOL` và `APPIMAGETOOL_RUNTIME_FILE`. Nếu cần, cấp quyền thực thi bằng `chmod +x dist/*.AppImage`. Khi máy thiếu FUSE, dùng `--appimage-extract-and-run`.
+
+[Workflow desktop](.github/workflows/desktop.yml) chạy unit test, build và chạy `--self-test` trên từng hệ điều hành. Bài kiểm tra gói mở Qt ngoài màn hình, thử các cửa sổ, nạp Face Landmarker với ảnh trống và khởi động một tiến trình con. Lần đầu cần mạng để lấy model. Bài kiểm tra không mở webcam, tắt mic hoặc chặn phím. Bản build thành công từ push hoặc chạy thủ công được lưu ở mục Artifacts của lần chạy.
+
+Khi thử phần cứng thật, kiểm tra quyền camera, hiệu chuẩn, thu nhỏ và mở lại, dừng camera, cả hai chế độ Enter và khả năng khôi phục mic sau khi hết giờ hoặc bấm **Mở khóa ngay**. Thử với ứng dụng nhập văn bản trống trước khi dùng trong game.

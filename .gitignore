@@ -11,3 +11,7 @@ samples/
 
 # Cài đặt và thống kê trên máy
 /tilt-local/
+
+# Gói phát hành tạo trên máy
+/build/
+/dist/

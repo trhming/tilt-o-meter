@@ -162,7 +162,7 @@ class DetailTests(unittest.TestCase):
                 rows = [json.loads(line) for line in path.read_text().splitlines()]
             self.assertEqual([r["label"] for r in rows], ["normal", "tilt"])
             for row in rows:
-                self.assertEqual(set(row), {"label", "columns", "samples", "version", "blendshapes"})
+                self.assertEqual(set(row), {"label", "columns", "samples", "version", "blendshapes", "context"})
                 self.assertEqual(row["columns"], ["ms", *FEATURES])
                 self.assertTrue(3700 <= row["samples"][-1][0] <= 4000)
                 self.assertEqual(row["samples"][0][0], 0)

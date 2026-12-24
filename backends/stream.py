@@ -22,7 +22,7 @@ def fit_frame(frame, limit=config.MAX_SIZE):
     return cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
 
-def _capture(device, output, stop, opener, limit):
+def _capture(device, output, stop, opener, limit, economy):
     cv2.setNumThreads(1)
     cap = None
     try:
@@ -44,9 +44,11 @@ def _capture(device, output, stop, opener, limit):
                 raise OSError("không đọc được khung hình")
             failures = 0
             h, w = frame.shape[:2]
-            output.put((now, fit_frame(frame, limit), fmt, (w, h)))
+            mode = economy.value
+            target = config.ECO_SIZE if mode == 2 else limit
+            output.put((now, fit_frame(frame, target), fmt, (w, h)))
             # Giữ nhịp trung bình khi tốc độ camera không chia hết cho FPS đích.
-            deadline = max(deadline + 1 / config.FPS, now)
+            deadline = max(deadline + 1 / (config.ECO_FPS if mode else config.FPS), now)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         try:
             output.put(exc if isinstance(exc, Monochrome) else str(exc), timeout=0.2)
@@ -65,11 +67,15 @@ class Stream:
         ctx = mp.get_context("spawn")
         self.output = ctx.Queue(maxsize=1)
         self.stop = ctx.Event()
+        self.economy = ctx.Value("B", 0, lock=False)
         if rgb_size:
             opener = partial(opener, rgb_size=rgb_size)
         self.worker = ctx.Process(target=_capture, args=(
-            device, self.output, self.stop, opener, rgb_size or config.MAX_SIZE))
+            device, self.output, self.stop, opener, rgb_size or config.MAX_SIZE, self.economy))
         self.worker.start()
+
+    def set_economy(self, hidden, enabled=True):
+        self.economy.value = (2 if hidden else 1) if enabled else 0
 
     def read(self, timeout=config.FRAME_TIMEOUT):
         deadline = time.monotonic() + timeout

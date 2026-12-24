@@ -100,7 +100,7 @@ class Monitor:
             return Reading("off")
         now = time.monotonic() if now is None else now
         # Giữ tọa độ HUD theo ảnh gốc, giới hạn riêng ảnh đầu vào nhận diện.
-        analysis = fit_frame(rgb)
+        analysis = fit_frame(rgb, config.ECO_SIZE if self.settings.performance else config.MAX_SIZE)
         points = self.tracker.landmarks(analysis)
         face = geometry(points, analysis.shape, getattr(self.tracker, "blendshapes", None))
         if self.last_face is not None and now - self.last_face >= config.FACE_LOST_SECONDS:
@@ -109,6 +109,7 @@ class Monitor:
         dt = max(0, now - self.last_time) if self.last_time is not None else 0
         self.last_time = now
         if dt > config.MAX_FRAME_GAP or face is None:
+            self.calibration.stable = 0
             self.previous = None
             self.motion.previous = None
             self.gestures = Gestures()
@@ -132,6 +133,8 @@ class Monitor:
             return Reading("ready", 1, points=keypoints)
 
         levels = signals(face, cal.baseline, motion, dy, previous, dt, self.settings)
+        if self.settings.adaptive:
+            cal.adapt(face, levels, self.engine.score, dt)
         levels["squint"] = self.gestures.confirm_squint(now, levels["squint"])
         levels.update(self.gestures.update(now, face, cal.baseline, levels, self.settings))
         events, alert = self.engine.step(now, dt, levels)
