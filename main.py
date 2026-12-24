@@ -3,6 +3,7 @@
 import argparse
 import logging
 import time
+from concurrent.futures import CancelledError
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import config
 from backends.enter import options, test_enter
 from actions import Interventions
 from camera import CameraManager
+from model_manager import ensure_model
 from behavior import Landmarker, Monitor, draw_hud
 
 log = logging.getLogger("camera")
@@ -132,22 +134,33 @@ def main():
     log.info("%s | OpenCV %s | camera=RGB", backend.INFO, cv2.__version__)
     if (args.debug or args.gui) and not backend.HAS_DISPLAY:
         parser.error("Không có màn hình, hãy dùng --headless.")
+    if args.gui:
+        if hasattr(backend, "prepare_gui"):
+            backend.prepare_gui()
+        try:
+            from gui import STYLE, create_app, run_gui
+            from model_dialog import prepare_model
+        except ImportError as exc:
+            parser.error(f"Không mở được GUI ({exc}). Dùng run.py hoặc cài requirements-gui.txt.")
+        app = create_app()
+
     with ExitStack() as stack:
         check = None
         if not args.camera_only and (not args.once or args.face_model):
             try:
-                check = Landmarker(stack, args.face_model or config.FACE_MODEL)
+                path = args.face_model or (prepare_model(STYLE) if args.gui else ensure_model())
+                if path is None:
+                    args.camera_only = True
+                    args.mute_mic = args.block_enter = False
+                else:
+                    check = Landmarker(stack, path)
+            except CancelledError:
+                return 0
             except (ImportError, OSError, RuntimeError, ValueError, AttributeError) as exc:
-                parser.error(f"Không tải được Face Landmarker: {exc}. Dùng --camera-only để chỉ xem camera.")
+                parser.error(f"Không tải được Face Landmarker: {exc}. Thử chạy lại hoặc dùng --camera-only.")
         args.sound = config.ALERT_SOUND and not args.silent
         if args.gui:
-            if hasattr(backend, "prepare_gui"):
-                backend.prepare_gui()
-            try:
-                from gui import run_gui
-            except ImportError as exc:
-                parser.error(f"Không mở được GUI ({exc}). Dùng run.py hoặc cài requirements-gui.txt.")
-            return run_gui(backend, args, check)
+            return run_gui(app, backend, args, check)
         preview_size = config.RGB_SIZES[args.rgb_resolution] if args.debug or args.once else None
         manager = CameraManager(backend, args.camera_index, args.rescan,
                                 args.limit, check, rgb_size=preview_size)

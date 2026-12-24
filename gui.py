@@ -758,12 +758,16 @@ class Window(QWidget):
         event.accept()
 
 
-def run_gui(backend, args, check):
-    app = QApplication([])
+def create_app():
+    app = QApplication.instance() or QApplication([])
     app.setStyle("Fusion")
     font = QFont()
     font.setFamilies(["Inter", "Segoe UI", "Helvetica Neue", "Noto Sans", "Arial"])
     app.setFont(font)
+    return app
+
+
+def run_gui(app, backend, args, check):
     window = Window(backend, args, check)
     signal.signal(signal.SIGINT, lambda *_: window.close())
     window.show()

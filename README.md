@@ -19,7 +19,7 @@ Cần Python 3.9+ có hỗ trợ `venv`. Chọn cách mở theo máy của bạn
 | Windows 11 | Nhấp đúp `run.bat` |
 | macOS | Nhấp đúp `run.command` |
 
-Các file này gọi chung `run.py`. Launcher ưu tiên môi trường `.venv` của dự án. Nếu chưa có, launcher dùng Python hiện tại khi đã đủ thư viện, hoặc tự tạo `.venv` và cài thư viện theo hệ điều hành. Cần mạng nếu phải tải gói. MediaPipe và OpenCV được dùng cho nhận diện. Dự án dùng gói opencv-contrib-python cùng MediaPipe để tránh cài hai bản cv2.
+Các file này gọi chung `run.py`. Launcher ưu tiên môi trường `.venv` của dự án. Nếu chưa có, launcher dùng Python hiện tại khi đã đủ thư viện, hoặc tự tạo `.venv` và cài thư viện theo hệ điều hành. Cần mạng để tải các gói còn thiếu và model trong lần đo Tilt đầu tiên. MediaPipe và OpenCV được dùng cho nhận diện. Dự án dùng gói opencv-contrib-python cùng MediaPipe để tránh cài hai bản cv2.
 
 Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. Trên Linux không có màn hình, launcher chuyển sang chạy ngầm. Các chế độ `--headless`, `--once` và `--debug` không cần PyQt6.
 
@@ -41,6 +41,13 @@ Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. T
 ```
 
 Có thể truyền cùng tham số cho `run.bat`, `./run.command` hoặc `python run.py`.
+
+### Tải model lần đầu
+
+- Khi đo Tilt lần đầu, ứng dụng tự tải [Face Landmarker float16 v1 của Google](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) (3,76 MB). Giao diện hiện tiến trình trước khi mở camera. Nếu có lỗi, chọn **Thử lại**, **Chỉ xem camera** hoặc **Đóng**. Khi chạy từ terminal, chạy lại lệnh để thử tiếp hoặc thêm `--camera-only`.
+- Ứng dụng kiểm tra kích thước và SHA-256 theo `config.py` trước khi thay thế tệp. Model hợp lệ tại `models/face_landmarker.task` được dùng lại khi offline. Git bỏ qua tệp model và các bản tải dở. Nếu đã có bản hợp lệ từ phiên bản cũ, không cần tải lại.
+- Để cài model ngoại tuyến, chép tệp từ liên kết trên vào đúng đường dẫn trước khi chạy. Dùng `--face-model PATH` cho model riêng. Ứng dụng dùng trực tiếp tệp bạn chỉ định và không tải hay ghi đè tệp đó.
+- `--camera-only`, `--check-enter`, `--test-enter` và `--once` không tự tải model. Nếu dùng `--once --face-model PATH`, chương trình kiểm tra khuôn mặt bằng model chỉ định.
 
 ## Cài và chạy thủ công
 
