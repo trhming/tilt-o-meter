@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections import deque
 from dataclasses import dataclass, field
 
 import cv2
@@ -12,7 +13,7 @@ import backends
 import config
 from backends.stream import fit_frame
 from calibration import Calibration
-from detector import Background, KEYS, geometry, signals
+from detector import Background, Gestures, KEYS, geometry, signals
 from tilt_engine import LABELS, TiltEngine
 
 log = logging.getLogger("tilt")
@@ -27,17 +28,33 @@ class Landmarker:
             import mediapipe as mp
         self.mp = mp
         vision = mp.tasks.vision
-        options = vision.FaceLandmarkerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_buffer=path.read_bytes()),
-            running_mode=vision.RunningMode.VIDEO, num_faces=1)
-        self.model = stack.enter_context(vision.FaceLandmarker.create_from_options(options))
+        base = mp.tasks.BaseOptions(model_asset_buffer=path.read_bytes())
+
+        def create(details):
+            options = vision.FaceLandmarkerOptions(
+                base_options=base, running_mode=vision.RunningMode.VIDEO, num_faces=1,
+                output_face_blendshapes=details)
+            return vision.FaceLandmarker.create_from_options(options)
+
+        try:
+            model = create(config.USE_BLENDSHAPES)
+        except (RuntimeError, ValueError) as exc:
+            if not config.USE_BLENDSHAPES:
+                raise
+            log.warning("Không bật được blendshapes (%s). Thử lại với landmark.", exc)
+            model = create(False)
+        self.model = stack.enter_context(model)
+        self.blendshapes = {}
         self.timestamp = -1
 
     def landmarks(self, rgb):
         self.timestamp = max(self.timestamp + 1, time.monotonic_ns() // 1_000_000)
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
         result = self.model.detect_for_video(image, self.timestamp)
+        self.blendshapes = {}
         if result.face_landmarks:
+            if result.face_blendshapes:
+                self.blendshapes = {c.category_name: c.score for c in result.face_blendshapes[0]}
             return np.array([(p.x, p.y) for p in result.face_landmarks[0]], dtype=np.float32)
         return None
 
@@ -54,6 +71,8 @@ class Reading:
     recent: tuple = ()
     alert: bool = False
     points: tuple = ()
+    history: tuple = ()
+    details: bool = False
 
 
 class Monitor:
@@ -66,6 +85,8 @@ class Monitor:
         self.calibration = Calibration()
         self.engine = TiltEngine()
         self.motion = Background()
+        self.gestures = Gestures()
+        self.history = deque(maxlen=1 + int(config.WINDOW_SECONDS * config.FPS * 2))
         self.previous = self.last_time = self.last_face = None
         self.recent = {}
         self.alert_until = 0.0
@@ -77,7 +98,7 @@ class Monitor:
         # Giữ tọa độ HUD theo ảnh gốc, giới hạn riêng ảnh đầu vào nhận diện.
         analysis = fit_frame(rgb)
         points = self.tracker.landmarks(analysis)
-        face = geometry(points, analysis.shape)
+        face = geometry(points, analysis.shape, getattr(self.tracker, "blendshapes", None))
         if self.last_face is not None and now - self.last_face >= config.FACE_LOST_SECONDS:
             self.reset()
             log.info("Mất dấu khuôn mặt quá lâu. Đặt lại hiệu chuẩn.")
@@ -86,6 +107,10 @@ class Monitor:
         if dt > config.MAX_FRAME_GAP or face is None:
             self.previous = None
             self.motion.previous = None
+            self.gestures = Gestures()
+            self.history.clear()
+            self.recent.clear()
+            self.engine.clear_context()
             self.engine.step(now, dt, {})
             dt = 0
         cal = self.calibration
@@ -103,7 +128,13 @@ class Monitor:
             return Reading("ready", 1, points=keypoints)
 
         levels = signals(face, cal.baseline, motion, dy, previous, dt)
+        levels["squint"] = self.gestures.confirm_squint(now, levels["squint"])
+        levels.update(self.gestures.update(now, face, cal.baseline, levels))
         events, alert = self.engine.step(now, dt, levels)
+        # Lưu các mức thực trước khi kéo dài xung hiển thị. Không giữ ảnh hay tọa độ.
+        self.history.append((now, levels.copy()))
+        while self.history and self.history[0][0] < now - config.WINDOW_SECONDS:
+            self.history.popleft()
         for event in events:
             self.recent[event] = now
             log.info("%s · Tilt %.0f/100", LABELS[event], self.engine.score)
@@ -111,11 +142,12 @@ class Monitor:
             self.alert_until = now + 4
             actions.warn(self.engine.score, self.sound)
         # Giữ xung ngắn trên HUD để người dùng kịp thấy, không cộng điểm lần nữa.
-        for key in ("jerk", "slam"):
+        for key in ("jerk", "slam", "shake", "jaw"):
             if now - self.recent.get(key, -10) < 0.6:
                 levels[key] = max(1, levels[key])
         recent = tuple(key for key in self.recent if now - self.recent[key] < 3)
-        return Reading("ready", 1, self.engine.score, levels, recent, now < self.alert_until, keypoints)
+        return Reading("ready", 1, self.engine.score, levels, recent, now < self.alert_until,
+                       keypoints, tuple(self.history), bool(face.expression and cal.baseline.expression))
 
 
 def draw_hud(frame, result):

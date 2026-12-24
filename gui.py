@@ -21,6 +21,7 @@ import config
 from actions import Interventions
 from backends.enter import options
 from behavior import Monitor
+from feedback import Feedback
 from tilt_engine import LABELS
 from backends.stream import Stream
 from camera import CameraManager
@@ -296,9 +297,10 @@ class TiltPanel(QFrame):
         self.message = label("", "muted")
         self.message.setWordWrap(True)
         box.addWidget(self.message)
-        row = layout(gap=14)
+        row = layout(gap=10)
         self.bars = {}
-        for key, name in (("lean", "Nhoài người"), ("brow", "Nhíu mày"), ("squint", "Nheo mắt"),
+        for key, name in (("lean", "Nhoài"), ("brow", "Nhíu mày"), ("squint", "Nheo mắt"),
+                          ("press", "Mím môi"), ("open", "Há miệng"), ("shake", "Lắc đầu"),
                           ("slam", "Rung bàn"), ("jerk", "Giật đầu")):
             column = layout(vertical=True, gap=6)
             column.addWidget(label(name, "muted"))
@@ -394,6 +396,9 @@ class Window(QWidget):
         self.backend, self.args, self.check = backend, args, check
         self.index = args.camera_index
         self.session = None
+        self.feedback = Feedback()
+        self.reading = None
+        self.feedback_until = 0
         self.running = True
         self.devices = []
         self.setObjectName("root")
@@ -502,6 +507,8 @@ class Window(QWidget):
         self.tilt.enter.setChecked(False)
 
     def recalibrate(self):
+        self.reading = None
+        self.refresh_feedback()
         self.controls_os.cancel_trial()
         self.controls_os.reset()
         if self.session:
@@ -569,6 +576,22 @@ class Window(QWidget):
             self.details.append(value)
             row.addWidget(value)
             box.addLayout(row)
+        box.addWidget(separator())
+        box.addWidget(label(f"Phản hồi · {config.WINDOW_SECONDS:g} giây vừa qua", "muted"))
+        buttons = layout(gap=8)
+        self.label_tilt = QPushButton("Tôi đang cay")
+        self.label_normal = QPushButton("Tôi bình thường")
+        for button, key, color in ((self.label_tilt, "tilt", "#ffad91"),
+                                   (self.label_normal, "normal", MINT)):
+            button.setStyleSheet(f"QPushButton {{min-height:32px; font-size:13px; padding:0 4px}}"
+                                 f"QPushButton:enabled {{color:{color}}}")
+            button.setToolTip("Lưu mức tín hiệu trên máy, không lưu ảnh hay âm thanh. Không đổi điểm Tilt.")
+            button.clicked.connect(partial(self.save_feedback, key))
+            buttons.addWidget(button, 1)
+        box.addLayout(buttons)
+        self.feedback_info = label("", "muted")
+        self.feedback_info.setWordWrap(True)
+        box.addWidget(self.feedback_info)
         box.addStretch()
         self.scan = QPushButton("  Quét lại")
         self.scan.setObjectName("primary")
@@ -581,6 +604,37 @@ class Window(QWidget):
         for button in panel.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
         return panel
+
+    def refresh_feedback(self):
+        now = time.monotonic()
+        ready = self.feedback.ready(self.reading, now)
+        self.label_tilt.setEnabled(ready)
+        self.label_normal.setEnabled(ready)
+        if now < self.feedback_until:
+            return
+        if ready:
+            mode = "Blendshapes" if self.reading.details else "Landmark"
+            message = f"{mode} · Chỉ lưu khi bạn bấm"
+        elif self.reading is not None and self.reading.phase == "ready":
+            message = "Đang thu thập tín hiệu…"
+        elif self.reading is not None and self.reading.phase == "off":
+            message = "Đã tắt đo Tilt"
+        else:
+            message = "Cần thấy rõ mặt và hiệu chuẩn xong"
+        self.feedback_info.setText(message)
+
+    def save_feedback(self, key):
+        now = time.monotonic()
+        try:
+            if not self.feedback.save(self.reading, key, now):
+                return
+            text = "Đã lưu · Đang cay" if key == "tilt" else "Đã lưu · Bình thường"
+        except (ValueError, OSError) as exc:
+            logging.warning("Không lưu được phản hồi: %s", exc)
+            text = "Lưu thất bại · Kiểm tra thư mục samples"
+        self.feedback_until = now + 3
+        self.feedback_info.setText(text)
+        self.refresh_feedback()
 
     def update_devices(self, devices):
         self.devices = devices
@@ -649,6 +703,9 @@ class Window(QWidget):
 
     def show_status(self, state, devices, data):
         self.state = state
+        self.reading = None
+        self.feedback_until = 0
+        self.refresh_feedback()
         self.controls_os.reset()
         self.tilt.display(None)
         if self.devices != devices:
@@ -728,12 +785,15 @@ class Window(QWidget):
         self.refresh_actions()
         if self.state == "live" and self.session and self.session.frames:
             image, fps, reading = self.session.frames.pop()
+            self.reading = reading
             self.controls_os.update(reading)
             self.tilt.display(reading)
             self.preview.show_frame(image)
             self.values[0].setText(f"{fps:.1f} FPS")
             light = cv2.mean(cv2.cvtColor(image[::4, ::4], cv2.COLOR_RGB2GRAY))[0]
             self.values[1].setText(f"{light / 2.55:.0f}%")
+
+        self.refresh_feedback()
 
     def keyPressEvent(self, event):
         trial = self.controls_os.trial

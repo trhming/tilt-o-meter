@@ -144,6 +144,40 @@ class BehaviorTests(unittest.TestCase):
                 self.assertFalse(alert)
             self.assertLess(engine.score, config.ALERT_THRESHOLD)
 
+    def test_blink_and_threshold_jitter_cannot_repeat_tension_bonus(self):
+        for fps in (15, 20):
+            for period in (2, 3, 4):
+                for dip, length in ((0, 0.15), (0.9, 1.0)):
+                    with self.subTest(fps=fps, period=period, dip=dip):
+                        engine = TiltEngine()
+                        events = []
+                        for i in range(30 * fps):
+                            gap = i > 0 and i % (period * fps) < round(length * fps)
+                            emitted, alert = engine.step(i/fps, 1/fps,
+                                {"brow": 1.05, "squint": dip if gap else 1.05})
+                            self.assertFalse(alert)
+                            events.extend(emitted)
+                        self.assertEqual(events, ["tension"])
+                        self.assertLess(engine.score, config.ALERT_THRESHOLD)
+
+    def test_new_tension_after_genuine_rest(self):
+        engine = TiltEngine()
+        events = []
+        for i in range(100):
+            level = 0.1 if 40 <= i < 60 else 1.2
+            emitted, _ = engine.step(i / 20, 1 / 20, {"brow": level, "squint": level})
+            events.extend(emitted)
+        self.assertEqual(events, ["tension", "tension"])
+
+    def test_brief_tracking_loss_does_not_rearm_tension(self):
+        self.calibrate()
+        tense = mesh(brow=0.75, left=0.78, right=0.78)
+        self.feed(tense, 35)
+        first = self.monitor.engine.last_event["tension"]
+        self.feed(None, 2)
+        self.feed(tense, 18)
+        self.assertEqual(first, self.monitor.engine.last_event["tension"])
+
     def test_impulse_cooldown_and_score_cap(self):
         engine = TiltEngine()
         peak = 0

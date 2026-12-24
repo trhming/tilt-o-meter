@@ -94,18 +94,35 @@ Lệnh đầu chấm điểm từng luồng, chọn camera rồi thoát. Mã tho
 
 ## Điểm Tilt và giới hạn
 
-Mỗi thanh nhỏ biểu diễn mức tín hiệu so với ngưỡng. Thanh đầy tương ứng đạt ngưỡng, không phải xác suất. Các giá trị mặc định trong `config.py` cần điều chỉnh khi thử trên máy thật.
+Khi khởi động, hãy ngồi thoải mái và thả lỏng mặt trong 6 giây hiệu chuẩn. Ứng dụng đo mức trung tính và độ dao động của các tín hiệu. Nếu tín hiệu nhiễu, ngưỡng của tín hiệu đó có thể tăng tối đa 50% so với cấu hình ban đầu. Thanh đầy cho biết đã đạt ngưỡng hành vi. Một số tín hiệu cần kéo dài hoặc xuất hiện cùng tín hiệu khác mới được cộng điểm.
 
 | Tín hiệu | Điều kiện mặc định | Điểm |
 | --- | --- | --- |
 | Nhoài người | Bề ngang mặt tăng 16% trong ít nhất 0,45 giây | +14 rồi +4,5/giây |
-| Nhíu mày và nheo mắt | Khoảng mày chuẩn hóa giảm 10% và EAR giảm 20% trong 0,35 giây | +18 rồi +6/giây |
+| Nhíu mày và nheo mắt | Khoảng mày giảm 10% hoặc hai mày hạ, đồng thời có tín hiệu nheo mắt đã xác nhận trong 0,35 giây | +18 rồi +6 đến +7,5/giây tùy cường độ |
 | Rung bàn | Nhiều điểm nền cùng dịch chuyển vượt mức nhiễu, bỏ qua thay đổi sáng mạnh | +35 mỗi xung, cách nhau ít nhất 1,2 giây |
 | Giật đầu | Cụm điểm mặt dịch nhanh theo chiều dọc, đã trừ rung camera | +18 mỗi xung, cách nhau ít nhất 1 giây |
+| Lắc đầu | Đổi hướng trái–phải–trái hoặc ngược lại trong 2,2 giây, mỗi hướng ít nhất hai khung hình | +14 mỗi lần, cách nhau ít nhất 2,5 giây |
+| Mím môi | Ép môi hai bên trong 0,4 giây, có thêm dấu hiệu khác | +9 rồi +2,5/giây |
+| Há miệng nhanh | Hàm mở nhanh trong 0,35 giây và duy trì qua 0,08 giây, có thêm dấu hiệu khác | +10 mỗi lần, cách nhau ít nhất 3 giây |
+
+Ứng dụng hiệu chuẩn độ mở từng mắt riêng. Khi có Blendshapes, độ mở của cả hai mắt phải giảm và hệ số nheo mắt phải tăng. Mỗi nguồn cần đạt ít nhất nửa ngưỡng của nó và trung bình hai mức phải đạt ngưỡng. Khi chỉ có landmark, cả hai mắt phải giảm độ mở ít nhất 20% theo cấu hình mặc định. Ứng dụng bỏ qua chớp mắt, cười rõ và nhìn xuống rõ khi phát hiện được các dấu hiệu này.
+
+Tín hiệu nheo mắt cần giữ 0,15 giây để xác nhận. Nếu chớp mắt làm gián đoạn một lần nhíu mày, điểm duy trì tạm ngừng. Để được cộng lại 18 điểm, mức kết hợp mày và mắt phải hạ dưới 75% ngưỡng liên tục ít nhất 0,7 giây và hết thời gian nghỉ giữa hai lần kích hoạt. Mất dấu khuôn mặt không được tính là thả lỏng.
+
+Chuyển động miệng chỉ cộng điểm nếu trong 4 giây gần đây có nhíu mày kèm nheo mắt, rung bàn, giật đầu, lắc đầu hoặc nhoài nhanh trong 0,55 giây. Khi mất dấu mặt hoặc gián đoạn quá 0,3 giây, ứng dụng xóa chuỗi ngắn để tránh ghép nhầm hai hành vi.
 
 Điểm giảm theo hàm mũ với hằng số thời gian 9 giây. Từ 60 điểm, ứng dụng nhắc nghỉ, ghi log và phát âm nếu đã bật. Để cảnh báo trở lại, điểm cần hạ xuống 45 hoặc thấp hơn và lần báo trước phải cách ít nhất 30 giây. Trên Linux, âm báo dùng paplay hoặc pw-play và âm thanh freedesktop nếu có, còn lại dùng chuông terminal.
 
-Rung bàn được suy ra từ rung camera, nên camera gắn riêng có thể bỏ sót. Nền ít chi tiết, kính phản sáng và thay đổi góc mặt đều có thể làm giảm độ chính xác. Hệ thống không nghe tiếng thở dài. Chế độ debug hiện các mã lean, tension, slam, jerk lần lượt theo bốn dòng trong bảng.
+Rung bàn được suy ra từ rung camera, nên camera gắn riêng có thể bỏ sót. Nền ít chi tiết, kính phản sáng và thay đổi góc mặt đều có thể làm giảm độ chính xác. Hệ thống không nghe tiếng thở dài. HUD dùng các mã lean, tension, slam, jerk, shake, press và jaw theo thứ tự trong bảng.
+
+## Gắn nhãn để đánh giá Tilt
+
+Sau hiệu chuẩn, giữ mặt trong khung hình khoảng 4 giây. Khi hai nút trong mục **Phản hồi** sáng lên, bấm **Tôi đang cay** hoặc **Tôi bình thường** theo cảm nhận trong vài giây vừa qua. Nên ghi cả những lúc bạn đang tập trung, nói chuyện hoặc cười mà vẫn bình tĩnh, kể cả khi điểm trên màn hình cao.
+
+- Mỗi lần bấm lưu một dòng trong `samples/tilt_feedback.jsonl`. Dòng này gồm nhãn, phiên bản, trạng thái sử dụng blendshapes, tên cột, mốc thời gian tương đối và mức tín hiệu đã chuẩn hóa của khoảng 4 giây vừa qua. Không lưu hình, âm thanh hay tọa độ khuôn mặt.
+- Hai lần gắn nhãn liên tiếp không dùng chung khung hình. Không ghi tệp khi chưa bấm nút. Thư mục `samples/` đã được Git bỏ qua. Xóa tệp khi muốn bỏ dữ liệu đã ghi.
+- Phản hồi chưa tự huấn luyện mô hình, thay đổi điểm hay kích hoạt tắt mic và chặn Enter. Việc điều chỉnh ngưỡng hiện tại dựa vào hiệu chuẩn đầu phiên.
 
 ## Tạm tắt mic và chặn Enter
 
@@ -158,6 +175,8 @@ Trong GUI, bỏ chọn **Chặn Enter ≥ 80**, chọn phương thức ở **B�
 Thả hết phím để evsieve bắt đầu giữ thiết bị. Trong lúc chặn, evsieve chuyển các phím khác qua bàn phím ảo và lọc cả Ctrl+Enter, Shift+Enter. Các bàn phím khác vẫn hoạt động bình thường. GNU timeout giới hạn tiến trình lọc ở 95 giây dự phòng khi ứng dụng bị buộc dừng. Tránh dùng cách này với game cấm thiết bị ảo.
 
 ## Model
+
+Ứng dụng bật thêm `face_blendshapes.tflite` trong gói Face Landmarker để lấy [hệ số chuyển động trên mặt](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/python). Bộ tính điểm dùng các hệ số hạ mày, nheo mắt, chớp mắt, ép môi, mở hàm và cười. Nếu muốn so sánh tải CPU, đặt `USE_BLENDSHAPES = False` trong `config.py` rồi khởi động lại. Khi chỉ có landmark, ứng dụng vẫn đo tư thế, rung, chuyển động đầu và khoảng cách mắt, mày. Hai tín hiệu miệng sẽ không hoạt động.
 
 File `models/face_landmarker.task` dùng [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), [bản float16 v1 của Google](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task). Dùng `--face-model PATH` nếu có tệp khác. Khi thiếu model, có thể mở `--camera-only` để chẩn đoán. Chế độ `--once` chỉ thử camera, trừ khi truyền thêm `--face-model`.
 

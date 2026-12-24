@@ -142,6 +142,31 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(w.tilt.enter_picker.isEnabled())
         self.assertIn("Chưa thử chặn", w.tilt.enter_picker.currentText())
 
+    def test_feedback_requires_recent_tracking_and_does_not_trigger_actions(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from behavior import Reading
+        w = self.window
+        self.assertFalse(w.label_tilt.isEnabled() or w.label_normal.isEnabled())
+        fake = Mock(spec=["mute_mic", "block_enter"])
+        w.controls_os.backend = fake
+        now = time.monotonic()
+        history = tuple((now - i / 20, {"lean": 1.2}) for i in range(80, -1, -1))
+        w.reading = Reading("ready", score=42, history=history, details=True)
+        w.refresh_feedback()
+        self.assertTrue(w.label_tilt.isEnabled() and w.label_normal.isEnabled())
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "feedback.jsonl"
+            with patch("config.FEEDBACK_FILE", path):
+                w.label_tilt.click()
+                w.label_normal.click()
+                self.assertEqual(json.loads(path.read_text())["label"], "tilt")
+        self.assertIn("Đã lưu", w.feedback_info.text())
+        self.assertFalse(w.label_tilt.isEnabled() or w.label_normal.isEnabled())
+        self.assertEqual(w.reading.score, 42)
+        self.assertFalse(fake.mock_calls)
+
     def test_enter_trial_and_unlock_without_camera(self):
         w = self.window
         fake = Mock(spec=["mute_mic", "block_enter"])
