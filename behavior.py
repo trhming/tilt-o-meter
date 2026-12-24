@@ -15,6 +15,7 @@ from backends.stream import fit_frame
 from calibration import Calibration
 from detector import Background, Gestures, KEYS, geometry, signals
 from tilt_engine import LABELS, TiltEngine
+from settings import Settings
 
 log = logging.getLogger("tilt")
 
@@ -73,17 +74,20 @@ class Reading:
     points: tuple = ()
     history: tuple = ()
     details: bool = False
+    new_alert: bool = False
+    gains: dict = field(default_factory=dict)
 
 
 class Monitor:
-    def __init__(self, tracker, sound=True):
+    def __init__(self, tracker, sound=True, settings=None):
+        self.settings = settings or Settings()
         self.tracker = tracker
         self.sound = sound
         self.reset()
 
     def reset(self):
         self.calibration = Calibration()
-        self.engine = TiltEngine()
+        self.engine = TiltEngine(self.settings)
         self.motion = Background()
         self.gestures = Gestures()
         self.history = deque(maxlen=1 + int(config.WINDOW_SECONDS * config.FPS * 2))
@@ -127,9 +131,9 @@ class Monitor:
             log.info("Hiệu chuẩn xong. Đang theo dõi hành vi.")
             return Reading("ready", 1, points=keypoints)
 
-        levels = signals(face, cal.baseline, motion, dy, previous, dt)
+        levels = signals(face, cal.baseline, motion, dy, previous, dt, self.settings)
         levels["squint"] = self.gestures.confirm_squint(now, levels["squint"])
-        levels.update(self.gestures.update(now, face, cal.baseline, levels))
+        levels.update(self.gestures.update(now, face, cal.baseline, levels, self.settings))
         events, alert = self.engine.step(now, dt, levels)
         # Lưu các mức thực trước khi kéo dài xung hiển thị. Không giữ ảnh hay tọa độ.
         self.history.append((now, levels.copy()))
@@ -147,16 +151,17 @@ class Monitor:
                 levels[key] = max(1, levels[key])
         recent = tuple(key for key in self.recent if now - self.recent[key] < 3)
         return Reading("ready", 1, self.engine.score, levels, recent, now < self.alert_until,
-                       keypoints, tuple(self.history), bool(face.expression and cal.baseline.expression))
+                       keypoints, tuple(self.history), bool(face.expression and cal.baseline.expression),
+                       new_alert=alert, gains=self.engine.gains)
 
 
-def draw_hud(frame, result):
+def draw_hud(frame, result, alert_threshold=config.ALERT_THRESHOLD):
     for point in result.points:
         cv2.circle(frame, point, 2, (65, 235, 170), -1)
     status = {"off": "Camera only", "missing": "Face not found", "eyes": "Look at camera",
               "calibrating": f"Calibrating {result.progress:.0%}",
               "ready": f"Tilt {result.score:.0f}/100"}
-    color = (80, 100, 255) if result.score >= config.ALERT_THRESHOLD else (90, 225, 165)
+    color = (80, 100, 255) if result.score >= alert_threshold else (90, 225, 165)
     width = min(280, frame.shape[1] - 24)
     value = result.score / 100 if result.phase == "ready" else result.progress
     cv2.rectangle(frame, (12, 60), (12+width, 67), (45, 45, 45), -1)

@@ -73,3 +73,7 @@ INTERVENTIONS = ((70, 15, 0), (80, 30, 30), (90, 60, 60))
 MUTE_MIC = False
 BLOCK_ENTER = False
 TRIAL_SECONDS = 3
+
+LOCAL_DIR = Path(__file__).with_name("tilt-local")
+SETTINGS_FILE = LOCAL_DIR / "settings.json"
+HISTORY_FILE = LOCAL_DIR / "sessions.json"

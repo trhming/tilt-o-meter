@@ -12,6 +12,7 @@ import config
 from actions import Interventions, Schedule
 from backends import os_linux, os_macos, os_windows
 from behavior import Reading
+from dashboard import SessionStats
 
 
 class ActionTests(unittest.TestCase):
@@ -28,6 +29,28 @@ class ActionTests(unittest.TestCase):
 
     def send(self, score):
         self.ctrl.update(Reading("ready", score=score))
+
+    def test_stats_count_only_successful_automatic_starts(self):
+        stats = self.ctrl.stats = SessionStats()
+        self.ctrl.start_trial("enter")
+        self.wait(lambda: "enter" in self.ctrl.active)
+        self.ctrl.cancel_trial()
+        self.wait(self.ctrl.can_try)
+        self.ctrl.enable(True, True)
+        self.os.mute_mic.return_value = None
+        self.os.block_enter.side_effect = PermissionError("denied")
+        self.send(85)
+        self.wait(lambda: "enter" in self.ctrl.errors)
+        self.assertFalse(stats.snapshot()["counts"])
+        self.ctrl.reset()
+        self.wait(self.ctrl.can_try)
+        self.os.mute_mic.return_value = Mock()
+        self.os.block_enter.side_effect = None
+        self.send(80)
+        self.wait(lambda: len(self.ctrl.active) == 2)
+        self.send(95)
+        self.wait(lambda: self.ctrl.processed is self.ctrl.targets)
+        self.assertEqual(stats.snapshot()["counts"], {"mic": 1, "enter": 1})
 
     def test_thresholds_and_no_endless_extension(self):
         schedule = Schedule()
@@ -176,6 +199,19 @@ class ActionTests(unittest.TestCase):
         release = os_linux.block_enter()
         calls = client.screen.return_value.root.grab_key.call_args_list
         self.assertEqual({c.args[0] for c in calls}, {36, 104})
+        release()
+        client.close.assert_called_once()
+
+    @unittest.skipUnless(find_spec("Xlib"), "Cần python-xlib")
+    @patch("backends.camera_linux.SESSION", "x11")
+    @patch("Xlib.display.Display")
+    def test_x11_strict_requests_any_modifier(self, display):
+        from Xlib import X
+        client = display.return_value
+        client.keysym_to_keycode.side_effect = [36, 104]
+        release = os_linux.block_enter(strict=True)
+        calls = client.screen.return_value.root.grab_key.call_args_list
+        self.assertEqual([c.args[:2] for c in calls], [(36, X.AnyModifier), (104, X.AnyModifier)])
         release()
         client.close.assert_called_once()
 

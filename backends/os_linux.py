@@ -75,7 +75,46 @@ def mute_mic():
     return restore
 
 
-def _hyprland():
+# Trên Hyprland, thêm bind trùng không ngăn lệnh có sẵn (ví dụ mở terminal).
+# Chỉ chuyển submap cho lần nhấn Enter. Trả lại submap cũ ngay trong bind.
+_STRICT_ENTER = """
+    local map = name .. "_enter"
+    local previous, listener
+    local function resume()
+        if previous and hl.get_current_submap() == map then
+            hl.dispatch(hl.dsp.submap(previous == "" and "reset" or previous))
+        end
+        previous = nil
+    end
+    disconnect = function()
+        if listener then listener:remove() end
+        resume()
+    end
+    hl.define_submap(map, function()
+        local opts = {ignore_mods = true, dont_inhibit = true}
+        for _, code in ipairs({36, 104}) do
+            table.insert(handles, assert(hl.bind("code:" .. code, resume, opts)))
+        end
+    end)
+    assert(#handles == 2)
+    local switch = hl.dsp.submap(map)
+    listener = assert(hl.on("input.keyboard.key", function(code, _, state)
+        -- Nếu compositor bỏ qua bind, dọn trước sự kiện tiếp theo.
+        if previous then resume() end
+        if state ~= 1 or (code ~= 36 and code ~= 104) then return end
+        previous = hl.get_current_submap()
+        hl.dispatch(switch)
+    end))
+"""
+
+_STANDARD_ENTER = """
+    for _, key in ipairs({"Return", "KP_Enter"}) do
+        table.insert(handles, assert(hl.bind(key, function() end)))
+    end
+"""
+
+
+def _hyprland(strict=False):
     # Dùng handle riêng để không xóa phím tắt có sẵn. Timer của compositor dự phòng
     # trường hợp ứng dụng bị kill và không chạy được hàm khôi phục.
     import uuid
@@ -83,11 +122,17 @@ def _hyprland():
     def evaluate(code):
         result = _run("hyprctl", "eval", code)
         if result != "ok":
-            raise RuntimeError("Cần Hyprland hỗ trợ Lua, hl.bind và hl.timer.")
+            raise RuntimeError(f"Hyprland không áp dụng được bộ chặn Enter. {result[:160]}")
 
     evaluate(f"""
+        local name = "{name}"
         local handles = {{}}
+        local disconnect
         local function clear()
+            if disconnect then
+                disconnect()
+                disconnect = nil
+            end
             for _, binding in ipairs(handles) do binding:unbind() end
             handles = {{}}
             {name} = nil
@@ -95,24 +140,24 @@ def _hyprland():
         local timer = hl.timer(clear, {{ timeout = 95000, type = "oneshot" }})
         {name} = function() clear() return timer end
         local ok, err = pcall(function()
-            for _, key in ipairs({{"Return", "KP_Enter"}}) do
-                table.insert(handles, assert(hl.bind(key, function() end)))
-            end
+            {_STRICT_ENTER if strict else _STANDARD_ENTER}
         end)
         if not ok then clear() error(err) end
     """)
     return lambda: evaluate(f"if {name} then {name}() end")
 
 
-def block_enter(method="auto"):
+def block_enter(method="auto", *, strict=False):
     from backends.camera_linux import SESSION
     if method != "auto":
         if SESSION != "wayland":
             raise RuntimeError("Chỉ chọn bàn phím evsieve trên Wayland.")
+        if not strict:
+            raise RuntimeError("evsieve chỉ hỗ trợ Strict.")
         return _Evsieve(method)
     if SESSION == "wayland":
         if os.getenv("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
-            return _hyprland()
+            return _hyprland(strict)
         raise RuntimeError("Wayland cần Hyprland hỗ trợ Lua hoặc chọn một bàn phím evsieve.")
     if SESSION != "x11":
         raise RuntimeError("Không có phiên X11 hoặc Hyprland.")
@@ -124,7 +169,8 @@ def block_enter(method="auto"):
             code = connection.keysym_to_keycode(XK.string_to_keysym(key))
             if not code:
                 raise RuntimeError(f"Thiếu phím {key}")
-            for mods in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):
+            masks = (X.AnyModifier,) if strict else (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask)
+            for mods in masks:
                 failure = error.CatchError(error.BadAccess)
                 root.grab_key(code, mods, False, X.GrabModeAsync, X.GrabModeAsync, onerror=failure)
                 connection.sync()
@@ -167,7 +213,8 @@ def enter_options():
     if SESSION != "wayland":
         return [EnterOption("auto", "Linux", "Không có phiên đồ họa.")]
     if os.getenv("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
-        native = EnterOption("auto", "Hyprland", note="Cần hyprctl eval, hl.bind và hl.timer.")
+        native = EnterOption("auto", "Hyprland", note="Cần hyprctl eval, hl.bind và hl.timer.",
+                             strict_shortcut="Super + Enter")
     else:
         native = EnterOption("auto", "Wayland", "Chọn bàn phím evsieve hoặc dùng Hyprland.")
     keyboards = _keyboards()
@@ -176,7 +223,8 @@ def enter_options():
     return [native] + [
         EnterOption(path, f"evsieve · {Path(path).name}", _evsieve_issue(path),
                     "Bàn phím này tạm đi qua uinput. Chặn cả tổ hợp có Enter. "
-                    "Thả các phím để bắt đầu. Không sử dụng với game cấm thiết bị ảo.")
+                    "Thả các phím để bắt đầu. Không sử dụng với game cấm thiết bị ảo.",
+                    required_mode="strict", mode_hint="evsieve chỉ hỗ trợ Strict.")
         for path in keyboards
     ]
 

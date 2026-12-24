@@ -25,9 +25,11 @@ def mute_mic():
     return restore
 
 
-def block_enter(method="auto"):
+def block_enter(method="auto", *, strict=False):
     if method == "hook":
-        return _EnterHook()
+        return _EnterHook(strict)
+    if strict:
+        raise RuntimeError("Strict cần chọn Windows · Bộ lọc Enter.")
     if method != "auto":
         raise ValueError("Windows chỉ hỗ trợ auto hoặc hook.")
     # Chỉ đăng ký VK_RETURN không kèm phím bổ trợ, không cài hook bàn phím.
@@ -54,7 +56,8 @@ def enter_options():
     from importlib.util import find_spec
     from backends.enter import EnterOption
     return [
-        EnterOption("auto", "Windows · RegisterHotKey"),
+        EnterOption("auto", "Windows · RegisterHotKey", required_mode="standard",
+                    mode_hint="Strict cần chọn Windows · Bộ lọc Enter."),
         EnterOption("hook", "Windows · Bộ lọc Enter",
                     "" if find_spec("pynput") else "Cần cài pynput.",
                     "WH_KEYBOARD_LL chỉ trong thời gian chặn. Tránh dùng với game cấm hook."),
@@ -84,12 +87,12 @@ class _ReturnFilter:
 
 
 class _EnterHook:
-    def __init__(self):
+    def __init__(self, strict):
         import ctypes
         from pynput.keyboard import Listener
 
         def modified():
-            return any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000
+            return not strict and any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000
                        for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))
 
         only_enter = _ReturnFilter(modified, lambda: self.listener.suppress_event())

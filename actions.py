@@ -9,6 +9,7 @@ from threading import Event, Thread
 
 import config
 from backends import system_tools
+from backends.enter import activate
 
 NAMES = {"mic": "Mic", "enter": "Enter"}
 
@@ -29,16 +30,19 @@ def warn(score, sound):
 class Schedule:
     """Mỗi mức chỉ kích hoạt một lần cho đến khi điểm hạ xuống ngưỡng đặt lại."""
 
-    def __init__(self):
+    def __init__(self, settings=None):
+        self.settings = settings
         self.peak = 0
         self.until = {}
 
     def update(self, score, now, mic, enter):
         enabled = {"mic": mic, "enter": enter}
         self.until = {k: t for k, t in self.until.items() if enabled[k] and t > now}
-        if score <= config.ALERT_RESET and not self.until:
+        reset = self.settings.reset if self.settings else config.ALERT_RESET
+        levels = self.settings.interventions if self.settings else config.INTERVENTIONS
+        if score <= reset and not self.until:
             self.peak = 0
-        for threshold, mute, block in config.INTERVENTIONS:
+        for threshold, mute, block in levels:
             if self.peak < threshold <= score:
                 self.peak = threshold
                 for key, duration in (("mic", mute), ("enter", block)):
@@ -56,11 +60,12 @@ class Trial:
 class Interventions:
     """Luồng OS sở hữu các hàm khôi phục. Hết giờ kể cả khi camera bị treo."""
 
-    def __init__(self, mic=False, enter=False, backend=None, enter_method="auto"):
+    def __init__(self, mic=False, enter=False, backend=None, enter_method="auto", settings=None, stats=None):
         self.backend = backend or system_tools()
+        self.settings, self.stats = settings, stats
         self.enter_method = enter_method
         self.mic, self.enter = mic, enter
-        self.schedule = Schedule()
+        self.schedule = Schedule(self.settings)
         self.targets = {}
         self.processed = self.targets
         self.active = {}
@@ -93,7 +98,7 @@ class Interventions:
         self._send()
 
     def reset(self):
-        self.schedule = Schedule()
+        self.schedule = Schedule(self.settings)
         self._send()
 
     def can_try(self):
@@ -179,12 +184,13 @@ class Interventions:
                     try:
                         if key == "mic":
                             release = self.backend.mute_mic()
-                        elif self.enter_method == "auto":
-                            release = self.backend.block_enter()
                         else:
-                            release = self.backend.block_enter(self.enter_method)
+                            mode = self.settings.enter_mode if self.settings else "standard"
+                            release = activate(self.backend, self.enter_method, mode)
                         if release:
                             restore[key] = release
+                            if self.stats is not None and not trial:
+                                self.stats.intervention(key)
                         if trial:
                             if key == "mic" and release is None:
                                 self.trial_result = "Mic đã tắt sẵn · Giữ nguyên"

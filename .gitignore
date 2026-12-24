@@ -8,3 +8,6 @@ samples/
 # Model tải cục bộ và tệp tải dở
 /models/*.task
 /models/*.part
+
+# Cài đặt và thống kê trên máy
+/tilt-local/

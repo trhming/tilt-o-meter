@@ -1,12 +1,17 @@
 """Kiểm thử GUI với Qt offscreen và camera mô phỏng, không mở webcam."""
 
 import os
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
+
+import config
+from settings import Settings
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QPA_PLATFORMTHEME"] = "generic"
@@ -31,6 +36,12 @@ class GuiTests(unittest.TestCase):
         from backends.enter import EnterOption
         from test_camera import IR, RGB, SECOND, FakeStream
 
+        local = tempfile.TemporaryDirectory()
+        self.addCleanup(local.cleanup)
+        for name in ("SETTINGS_FILE", "HISTORY_FILE", "FEEDBACK_FILE"):
+            override = patch("config." + name, Path(local.name) / name)
+            override.start()
+            self.addCleanup(override.stop)
         self.devices = []
         self.opened = []
 
@@ -74,6 +85,98 @@ class GuiTests(unittest.TestCase):
         self.wait_for(lambda: w.state == "live" and w.details[0].text().startswith(mode)
                       and not w.preview.image.isNull())
 
+    def test_settings_validate_apply_restore_and_cancel(self):
+        w = self.window
+        w.settings_button.click()
+        dialog = w.settings_dialog
+        dialog.preset(75)
+        dialog.fields["brow"].setValue(105)
+        dialog.fields["alert"].setValue(72)
+        dialog.save.click()
+        self.assertTrue(dialog.isVisible())
+        self.assertIn("tăng dần", dialog.notice.text())
+        self.assertFalse(config.SETTINGS_FILE.exists())
+        dialog.fields["alert"].setValue(55)
+        dialog.fields["mic_at"].setValue(65)
+        with patch.object(Settings, "save", side_effect=PermissionError("denied")):
+            dialog.save.click()
+        self.assertTrue(dialog.isVisible())
+        self.assertEqual(w.prefs, Settings())
+        w.flip.click()
+        dialog.save.click()
+        self.assertFalse(dialog.isVisible())
+        self.assertEqual(Settings.load(), w.prefs)
+        self.assertTrue(w.prefs.mirror)
+        self.assertEqual(w.prefs.squint, 75)
+        self.assertEqual(w.session.settings.brow, 105)
+        self.assertEqual(w.controls_os.schedule.settings.mic_at, 65)
+        self.assertIn("65", w.tilt.mic.text())
+        w.settings_button.click()
+        w.settings_dialog.defaults.click()
+        w.settings_dialog.reject()
+        self.assertEqual(Settings.load().squint, 75)
+        w.settings_button.click()
+        w.settings_dialog.defaults.click()
+        w.settings_dialog.save.click()
+        self.assertEqual(Settings.load(), Settings())
+        self.assertFalse(w.preview.mirror)
+
+    def test_persistence_requires_explicit_action_consent(self):
+        w = self.window
+        w.tilt.mic.click()
+        w.tilt.enter_picker.setCurrentIndex(1)
+        w.tilt.enter.click()
+        w.tilt.sound.click()
+        self.assertFalse(Settings.load().sound)
+        self.assertFalse(Settings.load().mute_mic or Settings.load().block_enter)
+        w.settings_button.click()
+        w.settings_dialog.fields["remember_actions"].setChecked(True)
+        w.settings_dialog.save.click()
+        saved = Settings.load()
+        self.assertTrue(saved.mute_mic and saved.block_enter)
+        self.assertEqual(saved.enter_method, "hook")
+        w.tilt.unlock.click()
+        self.assertFalse(Settings.load().mute_mic or Settings.load().block_enter)
+
+    def test_dashboard_history_and_live_metrics(self):
+        from behavior import Reading
+        from dashboard import save_session, SessionStats
+        previous = SessionStats()
+        previous.record(Reading("ready", score=52), 0)
+        previous.record(Reading("ready", score=19), .2)
+        save_session(previous)
+        w = self.window
+        w.dashboard_button.click()
+        d = w.dashboard_dialog
+        self.assertEqual(d.values[1].text(), "—")
+        w.stats.record(Reading("ready", score=0), 0)
+        w.stats.record(Reading("ready", score=70, new_alert=True, gains={"slam": 35}), .2)
+        w.stats.intervention("mic")
+        d.range.setCurrentIndex(2)
+        self.assertEqual(d.chart.span, 900)
+        self.assertEqual([field.text() for field in d.values][1:], ["35.0", "70.0", "1", "1", "0"])
+        self.assertEqual(d.ranks[0][2].text(), "100.0%")
+        self.assertFalse(d.grab().isNull())
+        d.session.setCurrentIndex(1)
+        self.assertEqual(d.values[2].text(), "52.0")
+        self.assertIsNone(d.chart.threshold)
+        d.close()
+        self.assertFalse(d.timer.isActive())
+        w.close()
+        from dashboard import load_history
+        self.assertEqual(len(load_history()), 1)
+
+    def test_save_session_once_only_when_enabled(self):
+        from behavior import Reading
+        from dashboard import load_history
+        w = self.window
+        w.apply_settings(Settings(save_history=True))
+        w.stats.record(Reading("ready", score=25), 0)
+        w.stats.record(Reading("ready", score=31), .2)
+        w.close()
+        w.close()
+        self.assertEqual([r["peak"] for r in load_history()], [31])
+
     def test_rescan_rgb_only_stop_resume(self):
         w = self.window
         self.devices.extend([self.rgb, self.ir])
@@ -93,6 +196,8 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(w.preview.image.pixelColor(0, 0).red() > w.preview.image.pixelColor(0, 0).blue())
         w.flip.click()
         self.assertTrue(w.preview.mirror)
+        self.assertEqual(Settings.load().resolution, "1080p")
+        self.assertTrue(Settings.load().mirror)
         w.toggle.click()
         self.wait_for(lambda: w.session is None)
         self.assertTrue(w.preview.image.isNull())
@@ -144,8 +249,6 @@ class GuiTests(unittest.TestCase):
 
     def test_feedback_requires_recent_tracking_and_does_not_trigger_actions(self):
         import json
-        import tempfile
-        from pathlib import Path
         from behavior import Reading
         w = self.window
         self.assertFalse(w.label_tilt.isEnabled() or w.label_normal.isEnabled())
@@ -166,6 +269,36 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(w.label_tilt.isEnabled() or w.label_normal.isEnabled())
         self.assertEqual(w.reading.score, 42)
         self.assertFalse(fake.mock_calls)
+
+    def test_strict_setting_survives_restart_and_trial_detects_modified_enter(self):
+        w = self.window
+        fake = Mock(spec=["mute_mic", "block_enter"])
+        w.controls_os.backend = fake
+        w.settings_button.click()
+        dlg = w.settings_dialog
+        self.assertEqual(dlg.enter_mode.currentData(), "standard")
+        dlg.enter_mode.setCurrentIndex(dlg.enter_mode.findData("strict"))
+        dlg.save.click()
+        self.assertEqual(Settings.load().enter_mode, "strict")
+        self.assertFalse(w.tilt.enter.isChecked())
+        self.assertIn("Strict", w.tilt.test_enter.text())
+        w.tilt.test_enter.click()
+        self.wait_for(lambda: "enter" in w.controls_os.active)
+        fake.block_enter.assert_called_once_with("auto", strict=True)
+        QTest.keyClick(w, Qt.Key.Key_Return, Qt.KeyboardModifier.MetaModifier)
+        self.wait_for(lambda: "vẫn nhận" in w.tilt.test_info.text())
+        w.settings_button.click()
+        dlg = w.settings_dialog
+        dlg.defaults.click()
+        dlg.save.click()
+        self.assertIn("Mở khóa ngay", dlg.notice.text())
+        self.assertEqual(Settings.load().enter_mode, "strict")
+        w.tilt.unlock.click()
+        self.wait_for(w.tilt.test_enter.isEnabled)
+        fake.block_enter.return_value.assert_called_once()
+        dlg.save.click()
+        self.assertEqual(Settings.load().enter_mode, "standard")
+        self.assertIn("Chưa thử", w.tilt.enter_picker.currentText())
 
     def test_enter_trial_and_unlock_without_camera(self):
         w = self.window

@@ -5,121 +5,41 @@ import signal
 import time
 from collections import deque
 from concurrent.futures import CancelledError
+from dataclasses import replace
 from functools import partial
 from threading import Event
 
 import cv2
-from PyQt6.QtCore import QRect, QRectF, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtCore import QRect, QRectF, QSignalBlocker, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
-    QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QFrame,
+    QPushButton, QSizePolicy, QWidget,
 )
 
 import config
 from actions import Interventions
 from backends.enter import options
 from behavior import Monitor
+from dashboard import SessionStats, save_session
+from dashboard_dialog import DashboardDialog
 from feedback import Feedback
+from settings import LIMITS, Settings
+from settings_dialog import SettingsDialog
 from tilt_engine import LABELS
 from backends.stream import Stream
 from camera import CameraManager
 
-MINT = "#65e5bf"
-MUTED = "#a1abb8"
-CENTER = Qt.AlignmentFlag.AlignCenter
-ICONS = {
-    "down": "M6 9l6 6 6-6",
-    "pulse": "M2 12h5l3-8 4 16 3-8h5",
-    "camera": "M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
-    "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
-    "refresh": "M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6m-5 5a8 8 0 0 0 14 4l3-3m0 6v-6h-6",
-    "stop": "M5 5h14v14H5z",
-    "play": "M6 4l13 8-13 8z",
-    "lock": "M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3",
-    "mic_off": "M3 3l18 18M9 5a3 3 0 0 1 6 0v5M9 9v2a3 3 0 0 0 5 2M5 10v1a7 7 0 0 0 12 5M19 10v1l-.3 2M12 18v3M9 21h6",
-    "enter": "M20 5v10H4m5-5-5 5 5 5",
-    "sun": "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
-    "size": "M9 4H3v5m12-5h6v5M3 15v5h6m6 0h6v-5",
-    "mirror": "M12 3v18M8 6l-6 12h6zM16 6l6 12h-6z",
-}
-
-STYLE = """
-QWidget {color:#eef2f6; font-size:14px}
-QWidget#root {background:#101317}
-QFrame#panel {background:#191d23; border:1px solid #2b3139; border-radius:16px}
-QFrame#line {background:#30363e}
-QLabel#muted {color:#a1abb8; font-size:13px}
-QLabel#title {font-size:22px; font-weight:700}
-QLabel#heading {font-size:17px; font-weight:600}
-QLabel#metric {font-size:21px; font-weight:600}
-QPushButton, QComboBox {background:#232931; border:1px solid #353d47; border-radius:9px;
-    padding:0 10px; min-height:40px; font-weight:500}
-QPushButton:hover, QComboBox:hover {background:#2d353f; border-color:#586271}
-QPushButton:focus, QComboBox:focus {border-color:#65e5bf}
-QPushButton:pressed {background:#38404b}
-QPushButton#primary {background:#65e5bf; color:#10241f; border:none; font-weight:650}
-QPushButton#primary:hover {background:#88f5d5}
-QPushButton#primary:pressed {background:#44c5a4}
-QPushButton:disabled {background:#22262d; color:#858c98}
-QComboBox {background:#14181d; padding-right:24px}
-QComboBox::drop-down {border:none; width:28px}
-QComboBox::down-arrow {image:none}
-QComboBox QAbstractItemView {background:#1c2229; color:white; padding:4px;
-    selection-background-color:#245247; selection-color:white; outline:none}
-QToolTip {color:white; background:#242a31; border:1px solid #3b424b; padding:5px}
-"""
-
-
-def icon(key, color=MUTED, size=18):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-           f'<path d="{ICONS[key]}" fill="none" stroke="{color}" stroke-width="1.8" '
-           'stroke-linecap="round" stroke-linejoin="round"/></svg>')
-    image = QPixmap(size * 2, size * 2)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    QSvgRenderer(svg.encode()).render(painter)
-    painter.end()
-    image.setDevicePixelRatio(2)
-    return image
-
-
-def label(text="", role=""):
-    widget = QLabel(text)
-    widget.setTextFormat(Qt.TextFormat.PlainText)
-    widget.setObjectName(role)
-    return widget
-
-
-def symbol(name, color=MUTED, size=18):
-    widget = label()
-    widget.setPixmap(icon(name, color, size))
-    return widget
-
-
-def layout(parent=None, vertical=False, margin=0, gap=10):
-    box = (QVBoxLayout if vertical else QHBoxLayout)(parent)
-    box.setContentsMargins(margin, margin, margin, margin)
-    box.setSpacing(gap)
-    return box
-
-
-def separator(vertical=False):
-    line = QFrame()
-    line.setObjectName("line")
-    if vertical:
-        line.setFixedWidth(1)
-    else:
-        line.setFixedHeight(1)
-    return line
+from ui_common import (MINT, MUTED, CENTER, STYLE, DevicePicker, Meter, icon, label,
+                       symbol, layout, separator)
 
 
 class Session(QThread):
     status = pyqtSignal(str, object, object)
 
-    def __init__(self, backend, index, rescan, limit, check, rgb_size):
+    def __init__(self, backend, index, rescan, limit, check, rgb_size, settings, stats):
         super().__init__()
+        self.settings, self.stats = settings, stats
         self.cancel = Event()
         self.recalibrate = Event()
         self.sound = config.ALERT_SOUND
@@ -137,25 +57,29 @@ class Session(QThread):
                     failed = None
                     self.cancel.wait(config.RETRY_SECONDS)
                     continue
-                monitor = Monitor(manager.face_check, self.sound)
+                monitor = Monitor(manager.face_check, self.sound, self.settings)
                 self.frames.clear()
                 self.status.emit("live", manager.devices, manager.choice)
                 start, count, fps = time.monotonic(), 0, manager.choice.fps
                 try:
                     while not self.cancel.is_set():
                         image = manager.read()
-                        if self.recalibrate.is_set():
+                        if self.recalibrate.is_set() or monitor.settings is not self.settings:
                             self.recalibrate.clear()
-                            monitor.reset()
+                            monitor = Monitor(manager.face_check, self.sound, self.settings)
                         monitor.sound = self.sound
                         reading = monitor.process(image)
+                        if self.recalibrate.is_set() or self.cancel.is_set():
+                            continue
+                        self.stats.record(reading, time.monotonic())
                         count += 1
                         elapsed = time.monotonic() - start
                         if elapsed >= 1:
                             fps = count / elapsed
                             start, count = time.monotonic(), 0
-                        self.frames.append((image, fps, reading))
+                        self.frames.append((image, fps, reading, monitor.settings))
                 except (OSError, ValueError, cv2.error) as exc:
+                    self.stats.pause()
                     failed = manager.choice.device
                     logging.warning("Mất camera %s: %s", failed, exc)
                     self.status.emit("scan", manager.devices, None)
@@ -165,19 +89,8 @@ class Session(QThread):
             logging.exception("Lỗi luồng camera")
             self.status.emit("error", manager.devices, str(exc))
         finally:
+            self.stats.pause()
             manager.close()
-
-
-class DevicePicker(QComboBox):
-    def __init__(self):
-        super().__init__()
-        self.chevron = icon("down", MUTED, 18)
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.drawPixmap(self.width() - 28, self.height() // 2 - 9, self.chevron)
-        painter.end()
 
 
 class Preview(QWidget):
@@ -252,30 +165,8 @@ class Preview(QWidget):
         p.end()
 
 
-class Meter(QWidget):
-    """Vẽ thanh đo trực tiếp để tránh tạo lại stylesheet mỗi frame."""
-
-    def __init__(self, height=6):
-        super().__init__()
-        self.setFixedHeight(height)
-        self.value, self.color = 0, MINT
-
-    def set(self, value, color=MINT):
-        self.value, self.color = min(1, max(0, value)), color
-        self.update()
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        for amount, color in ((1, "#303841"), (self.value, self.color)):
-            p.setBrush(QColor(color))
-            p.drawRoundedRect(QRectF(0, 0, self.width() * amount, self.height()), 3, 3)
-        p.end()
-
-
 class TiltPanel(QFrame):
-    def __init__(self, sound):
+    def __init__(self, sound, prefs):
         super().__init__()
         self.setObjectName("panel")
         box = layout(self, True, 16, 10)
@@ -311,10 +202,9 @@ class TiltPanel(QFrame):
         box.addLayout(row)
         box.addWidget(separator())
         options = layout(gap=14)
-        self.mic = QCheckBox("Tắt mic ≥ 70")
-        self.enter = QCheckBox("Chặn Enter ≥ 80")
-        self.mic.setToolTip("Mic mặc định toàn hệ thống · 15 giây ở 70, 30 giây ở 80, 60 giây ở 90.")
-        self.enter.setToolTip("Enter toàn hệ thống · 30 giây ở 80, 60 giây ở 90. Lưu ý anti-cheat của game.")
+        self.mic = QCheckBox()
+        self.enter = QCheckBox()
+        self.set_thresholds(prefs)
         self.countdown = label("", "muted")
         self.unlock = QPushButton("Mở khóa ngay")
         self.unlock.setStyleSheet("min-height:28px; font-size:13px")
@@ -356,6 +246,15 @@ class TiltPanel(QFrame):
         self.problem.hide()
         box.addWidget(self.problem)
 
+    def set_thresholds(self, prefs):
+        self.prefs = prefs
+        self.mic.setText(f"Tắt mic ≥ {prefs.mic_at}")
+        self.enter.setText(f"Chặn Enter ≥ {prefs.enter_at}")
+        self.durations = (f"{prefs.both_seconds} giây ở {prefs.enter_at}, "
+                          f"{prefs.high_seconds} giây ở {prefs.high_at}.")
+        self.mic.setToolTip(f"Mic toàn hệ thống · {prefs.mic_seconds} giây ở {prefs.mic_at}, "
+                            + self.durations)
+
     def display(self, result):
         phase = result.phase if result else "idle"
         self.reset.setEnabled(phase not in ("idle", "off"))
@@ -366,14 +265,14 @@ class TiltPanel(QFrame):
         if phase == "ready":
             score = result.score
             self.score.setText(f"Tilt  {int(score)} / 100")
-            color = "#ff7676" if score >= config.ALERT_THRESHOLD else "#f1bc79" if score >= 30 else MINT
+            color = "#ff7676" if score >= self.prefs.alert else "#f1bc79" if score >= 30 else MINT
             self.meter.set(score / 100, color)
             text = " · ".join(LABELS[k] for k in result.recent) or "Đang theo dõi hành vi"
-            if score >= 90:
+            if score >= self.prefs.high_at:
                 text = "Tilt rất cao · Hãy nghỉ một phút"
-            elif result.alert or score >= config.ALERT_THRESHOLD:
+            elif result.alert or score >= self.prefs.alert:
                 text = "Tilt cao · Hãy nghỉ một chút"
-            elif score >= 45:
+            elif score >= self.prefs.reset:
                 text = "Thả lỏng một chút nhé"
             self.message.setText(text)
         else:
@@ -395,6 +294,11 @@ class Window(QWidget):
         super().__init__()
         self.backend, self.args, self.check = backend, args, check
         self.index = args.camera_index
+        self.prefs = getattr(args, "settings", Settings())
+        self.stats = SessionStats()
+        self.history_saved = False
+        self.settings_dialog = self.dashboard_dialog = None
+        self.initializing = True
         self.session = None
         self.feedback = Feedback()
         self.reading = None
@@ -411,6 +315,15 @@ class Window(QWidget):
         header.addWidget(symbol("pulse", MINT, 34))
         header.addWidget(label("Tilt-O-Meter", "title"))
         header.addStretch()
+        self.dashboard_button = QPushButton("  Thống kê")
+        self.settings_button = QPushButton("  Cài đặt")
+        for button, glyph, slot in ((self.dashboard_button, "chart", self.open_dashboard),
+                                    (self.settings_button, "settings", self.open_settings)):
+            button.setIcon(QIcon(icon(glyph, MINT)))
+            button.setStyleSheet("min-height:32px")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(slot)
+            header.addWidget(button)
         self.badge = label()
         header.addWidget(self.badge)
         root.addLayout(header)
@@ -420,18 +333,13 @@ class Window(QWidget):
         self.preview = Preview()
         viewer.addWidget(self.preview, 1)
         viewer.addWidget(self.metrics())
-        self.tilt = TiltPanel(getattr(args, "sound", config.ALERT_SOUND))
+        self.tilt = TiltPanel(getattr(args, "sound", self.prefs.sound), self.prefs)
         method = getattr(args, "enter_method", "auto")
         self.controls_os = Interventions(getattr(args, "mute_mic", False),
-                                         getattr(args, "block_enter", False), enter_method=method)
-        self.enter_options = options(self.controls_os.backend, method)
-        for i, opt in enumerate(self.enter_options):
-            self.tilt.enter_picker.addItem(opt.description)
-            self.tilt.enter_picker.setItemData(i, opt.issue or opt.note or opt.key, Qt.ItemDataRole.ToolTipRole)
-            if opt.key == method:
-                self.tilt.enter_picker.setCurrentIndex(i)
-        self.tilt.enter_picker.setVisible(len(self.enter_options) > 1)
-        self.tilt.enter_info.setVisible(len(self.enter_options) == 1)
+                                         getattr(args, "block_enter", False), enter_method=method,
+                                         settings=self.prefs, stats=self.stats)
+        self.methods = options(self.controls_os.backend, method, mode=None)
+        self.populate_enter(method)
         self.tilt.mic.setChecked(self.controls_os.mic)
         self.tilt.enter.setChecked(self.controls_os.enter)
         self.tilt.mic.toggled.connect(self.set_actions)
@@ -455,12 +363,105 @@ class Window(QWidget):
         footer.addWidget(symbol("lock", size=15))
         footer.addWidget(label("Xử lý trên máy · Không lưu hình ảnh", "muted"))
         footer.addStretch()
+        self.save_error = label()
+        self.save_error.setStyleSheet("color:#ffac82")
+        footer.addWidget(self.save_error)
+        footer.addStretch()
         footer.addWidget(label(backend.INFO, "muted"))
         root.addLayout(footer)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.render_frame)
         self.timer.start(33)
+        self.initializing = False
         self.restart(args.rescan)
+
+    def open_settings(self):
+        self.settings_dialog = self.open_dialog(self.settings_dialog, SettingsDialog)
+
+    def open_dashboard(self):
+        self.dashboard_dialog = self.open_dialog(self.dashboard_dialog, DashboardDialog)
+
+    def open_dialog(self, dialog, factory):
+        if dialog is None or not dialog.isVisible():
+            if dialog is not None:
+                dialog.deleteLater()
+            dialog = factory(self)
+            dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        return dialog
+
+    def action_choices(self, remember):
+        if not remember:
+            return dict(mute_mic=False, block_enter=False, enter_method="auto")
+        if getattr(self.args, "camera_only", False):
+            return {}
+        return dict(mute_mic=self.tilt.mic.isChecked(), block_enter=self.tilt.enter.isChecked(),
+                    enter_method=self.controls_os.enter_method)
+
+    def remember(self, **changes):
+        prefs = replace(self.prefs, **changes)
+        if prefs == self.prefs:
+            return
+        self.prefs = prefs
+        try:
+            prefs.save()
+            self.save_error.clear()
+        except OSError as exc:
+            self.save_error.setText("Không lưu được cài đặt")
+            logging.warning("Không lưu được cài đặt: %s", exc)
+
+    def apply_settings(self, prefs):
+        mode_changed = prefs.enter_mode != self.prefs.enter_mode
+        controls = self.controls_os
+        if mode_changed and ("enter" in controls.active or controls.targets.get("enter", 0) > time.monotonic()
+                             or (controls.trial and controls.trial.key == "enter")):
+            raise ValueError("Hãy đợi chặn Enter kết thúc hoặc bấm Mở khóa ngay trước khi đổi chế độ.")
+        if not prefs.remember_actions or not self.prefs.remember_actions:
+            prefs = replace(prefs, **self.action_choices(prefs.remember_actions))
+        prefs.save()
+        self.save_error.clear()
+        old, self.prefs = self.prefs, prefs
+        self.controls_os.settings = prefs
+        self.tilt.set_thresholds(prefs)
+        if mode_changed:
+            self.enter_received = False
+            controls.trial_result = ""
+            controls.errors.pop("enter", None)
+            self.populate_enter(controls.enter_method)
+            self.choose_enter(self.tilt.enter_picker.currentIndex())
+        else:
+            self.enter_tooltip(self.enter_options[self.tilt.enter_picker.currentIndex()])
+        if old.sound != prefs.sound:
+            self.tilt.sound.setChecked(prefs.sound)
+        self.flip.setChecked(prefs.mirror)
+        if old.resolution != prefs.resolution:
+            self.resolution.setCurrentIndex(self.resolution.findData(prefs.resolution))
+            if self.running:
+                self.restart(True)
+        elif any(getattr(old, k) != getattr(prefs, k) for k in LIMITS):
+            if self.session:
+                self.session.settings = prefs
+            self.recalibrate()
+
+    def populate_enter(self, method):
+        mode = self.prefs.enter_mode
+        self.enter_options = [opt.for_mode(mode) for opt in self.methods]
+        picker = self.tilt.enter_picker
+        with QSignalBlocker(picker):
+            picker.clear()
+            for i, opt in enumerate(self.enter_options):
+                picker.addItem(opt.description)
+                picker.setItemData(i, opt.issue or opt.note or opt.key, Qt.ItemDataRole.ToolTipRole)
+                if opt.key == method:
+                    picker.setCurrentIndex(i)
+        picker.setVisible(len(self.enter_options) > 1)
+        self.tilt.enter_info.setVisible(len(self.enter_options) == 1)
+        self.tilt.test_enter.setText(f" Thử chặn Enter · {mode.title()} · {config.TRIAL_SECONDS}s")
+
+    def enter_tooltip(self, method):
+        self.tilt.enter.setToolTip(method.issue or (
+            self.tilt.durations + " Lưu ý anti-cheat. " + method.note))
 
     def choose_enter(self, index):
         method = self.enter_options[index]
@@ -475,8 +476,7 @@ class Window(QWidget):
         self.tilt.enter_info.setText(self.method_description(method))
         self.tilt.enter_info.setToolTip(method.note or method.issue)
         self.tilt.enter_picker.setToolTip(method.issue or method.note)
-        self.tilt.enter.setToolTip(method.issue or (
-            "30 giây ở 80, 60 giây ở 90. Lưu ý anti-cheat. " + method.note))
+        self.enter_tooltip(method)
         available = not method.issue and not getattr(self.args, "camera_only", False)
         if not available:
             self.tilt.enter.setChecked(False)
@@ -484,9 +484,11 @@ class Window(QWidget):
         self.tilt.test_enter.setToolTip(method.issue or (
             "Thử chặn Enter toàn hệ thống. Thả các phím trước khi thử. " + method.note))
         self.set_actions()
+        if self.settings_dialog and self.settings_dialog.isVisible():
+            self.settings_dialog.update_mode_info()
 
     def method_description(self, method):
-        if method.key in self.tested_methods:
+        if (method.key, self.prefs.enter_mode) in self.tested_methods:
             return f"{method.name} · Đã thử"
         return method.description
 
@@ -498,13 +500,16 @@ class Window(QWidget):
 
     def set_actions(self):
         self.controls_os.enable(self.tilt.mic.isChecked(), self.tilt.enter.isChecked())
+        if not self.initializing and self.prefs.remember_actions:
+            self.remember(**self.action_choices(True))
         self.refresh_actions()
 
     def unlock(self):
         self.controls_os.cancel_trial()
-        self.controls_os.enable(False, False)
-        self.tilt.mic.setChecked(False)
-        self.tilt.enter.setChecked(False)
+        with QSignalBlocker(self.tilt.mic), QSignalBlocker(self.tilt.enter):
+            self.tilt.mic.setChecked(False)
+            self.tilt.enter.setChecked(False)
+        self.set_actions()
 
     def recalibrate(self):
         self.reading = None
@@ -513,8 +518,11 @@ class Window(QWidget):
         self.controls_os.reset()
         if self.session:
             self.session.recalibrate.set()
+            self.session.frames.clear()
+            self.tilt.display(None)
 
     def set_sound(self, enabled):
+        self.remember(sound=enabled)
         if self.session:
             self.session.sound = enabled
 
@@ -555,7 +563,7 @@ class Window(QWidget):
         self.resolution.setCursor(Qt.CursorShape.PointingHandCursor)
         for name, (width, height) in config.RGB_SIZES.items():
             self.resolution.addItem(f"{name}  ·  {width} × {height}", name)
-        preset = getattr(self.args, "rgb_resolution", config.RGB_DEFAULT)
+        preset = getattr(self.args, "rgb_resolution", self.prefs.resolution)
         self.resolution.setCurrentIndex(self.resolution.findData(preset))
         self.resolution.setToolTip("Chỉ áp dụng cho webcam RGB. Tự giảm nếu tốc độ quá thấp.")
         self.resolution.activated.connect(self.change_resolution)
@@ -564,6 +572,8 @@ class Window(QWidget):
         self.flip.setIcon(QIcon(icon("mirror")))
         self.flip.setCheckable(True)
         self.flip.setStyleSheet("QPushButton:checked {color:#65e5bf; background:#214039}")
+        self.flip.setChecked(self.prefs.mirror)
+        self.preview.mirror = self.prefs.mirror
         self.flip.toggled.connect(self.mirror)
         box.addWidget(self.flip)
         box.addWidget(separator())
@@ -628,6 +638,8 @@ class Window(QWidget):
         try:
             if not self.feedback.save(self.reading, key, now):
                 return
+            if self.dashboard_dialog and self.dashboard_dialog.isVisible():
+                self.dashboard_dialog.feedback[key] += 1
             text = "Đã lưu · Đang cay" if key == "tilt" else "Đã lưu · Bình thường"
         except (ValueError, OSError) as exc:
             logging.warning("Không lưu được phản hồi: %s", exc)
@@ -651,10 +663,12 @@ class Window(QWidget):
                 self.combo.setCurrentIndex(self.combo.count() - 1)
 
     def mirror(self, checked):
+        self.remember(mirror=checked)
         self.preview.mirror = checked
         self.preview.update()
 
     def change_resolution(self):
+        self.remember(resolution=self.resolution.currentData())
         if self.running:
             self.restart(True)
 
@@ -685,7 +699,8 @@ class Window(QWidget):
         if not self.running:
             return
         self.session = Session(self.backend, self.index, self.rescanning,
-                               self.args.limit, self.check, config.RGB_SIZES[self.resolution.currentData()])
+                               self.args.limit, self.check, config.RGB_SIZES[self.resolution.currentData()],
+                               self.prefs, self.stats)
         self.session.sound = self.tilt.sound.isChecked()
         self.session.status.connect(self.on_status)
         self.session.finished.connect(self.finished)
@@ -757,8 +772,11 @@ class Window(QWidget):
             elif trial.key not in controls.active:
                 message = "Đang bắt đầu…"
             elif trial.key == "enter":
-                self.tested_methods.add(selection.key)
-                message = "Nhấn Enter trong cửa sổ này"
+                self.tested_methods.add((selection.key, self.prefs.enter_mode))
+                if self.prefs.enter_mode == "strict":
+                    message = f"Thử {selection.strict_shortcut}"
+                else:
+                    message = "Nhấn Enter trong cửa sổ này"
             else:
                 message = "Đang thử tắt mic hệ thống"
         if self.enter_received and (trial or available):
@@ -784,7 +802,9 @@ class Window(QWidget):
     def render_frame(self):
         self.refresh_actions()
         if self.state == "live" and self.session and self.session.frames:
-            image, fps, reading = self.session.frames.pop()
+            image, fps, reading, settings = self.session.frames.pop()
+            if settings is not self.session.settings:
+                return
             self.reading = reading
             self.controls_os.update(reading)
             self.tilt.display(reading)
@@ -800,7 +820,8 @@ class Window(QWidget):
         if (trial and trial.key == "enter" and not trial.cancelled and time.monotonic() < trial.until
                 and "enter" in self.controls_os.active
                 and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
-                and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier)):
+                and (self.prefs.enter_mode == "strict" or event.modifiers() in
+                     (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier))):
             self.enter_received = True
             return
         if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Q):
@@ -815,6 +836,15 @@ class Window(QWidget):
         if self.session:
             self.session.cancel.set()
             self.session.wait()
+        for dialog in (self.settings_dialog, self.dashboard_dialog):
+            if dialog:
+                dialog.close()
+        if self.prefs.save_history and not self.history_saved:
+            try:
+                save_session(self.stats)
+                self.history_saved = True
+            except OSError as exc:
+                logging.warning("Không lưu được thống kê: %s", exc)
         event.accept()
 
 

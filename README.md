@@ -42,6 +42,35 @@ Launcher mặc định mở bảng điều khiển PyQt6 và tự tìm camera. T
 
 Có thể truyền cùng tham số cho `run.bat`, `./run.command` hoặc `python run.py`.
 
+### Cài đặt
+
+Mở **Cài đặt** ở góc trên cửa sổ. Bạn có thể giữ cửa sổ này mở trong lúc theo dõi.
+
+- **Độ nhạy** cho chỉnh riêng 8 tín hiệu từ 50% đến 150%. Mức 100% giữ nguyên độ nhạy gốc. Nếu hay bị nhận nhầm lúc đọc chữ nhỏ, thử giảm riêng **Nheo mắt** xuống 75% và giữ **Nhíu mày** ở 100% để so sánh. Các nút **Thấp**, **Chuẩn** và **Cao** đặt đồng loạt 8 thanh về 75%, 100% hoặc 125%.
+- **Điểm và thời gian** cho chỉnh ngưỡng cảnh báo, tắt mic, chặn Enter, mức Tilt rất cao, thời gian can thiệp, tốc độ giảm điểm và khoảng nghỉ giữa các cảnh báo. Bốn ngưỡng phải tăng dần. Thời gian can thiệp không được giảm khi lên mức cao hơn. Tổng thời gian hai mức cuối tối đa 90 giây để bộ chặn Enter trên Wayland kịp nhả trước giới hạn dự phòng.
+- **Ứng dụng** cho chọn độ phân giải, lật ảnh, âm báo, ghi nhớ các can thiệp và lưu lịch sử. Ba tùy chọn đầu cũng được lưu ngay nếu bạn đổi trực tiếp trên cửa sổ chính.
+
+Nhấn **Lưu cài đặt** để áp dụng. Đổi độ nhạy, ngưỡng hoặc thời gian sẽ kết thúc can thiệp đang chạy, đưa điểm về 0 và hiệu chuẩn lại. Thống kê của phiên vẫn được giữ. Để đặt lại cấu hình đã lưu, chọn **Khôi phục mặc định** rồi **Lưu cài đặt**.
+
+Cấu hình nằm trong `tilt-local/settings.json`. Khi tệp thiếu hoặc không hợp lệ, ứng dụng dùng giá trị mặc định. Các tham số dòng lệnh như `--rgb-resolution` và `--silent` ưu tiên cho lần chạy đó. Chế độ headless và HUD đọc các ngưỡng, độ nhạy và âm báo đã lưu. Muốn bật can thiệp ở hai chế độ này, dùng `--mute-mic` hoặc `--block-enter`.
+
+![Điều chỉnh độ nhạy từng tín hiệu](docs/settings.png)
+
+### Thống kê
+
+Mở **Thống kê** để xem phiên hiện tại. Bảng cập nhật mỗi giây, kể cả khi bạn không lưu lịch sử.
+
+- Thời gian theo dõi và điểm trung bình theo thời gian chỉ tính các đoạn thấy mặt sau hiệu chuẩn, bỏ qua các khoảng gián đoạn dài hơn 0,3 giây.
+- Biểu đồ hiển thị điểm cao nhất mỗi giây trong 1, 5 hoặc 15 phút gần nhất, tính từ lúc đo được điểm đầu tiên. Di chuột để xem thời gian và điểm. Đường nét đứt là ngưỡng cảnh báo hiện tại.
+- Mỗi cảnh báo chỉ được tính một lần. Bộ đếm mic và Enter chỉ tăng khi hệ điều hành báo bắt đầu can thiệp tự động thành công. Thử thủ công, gia hạn, mic đã tắt sẵn và thao tác thất bại đều được bỏ qua.
+- Ba hành vi đứng đầu được xếp theo tỷ lệ trong tổng điểm cộng trước khi suy giảm và giới hạn ở 100. Hai số phản hồi ở cuối cửa sổ tính trên toàn bộ tệp nhãn đã lưu.
+
+Mặc định, phiên hiện tại chỉ nằm trong bộ nhớ. Bật **Cài đặt → Ứng dụng → Lưu thống kê 20 phiên gần nhất** để ghi thống kê tổng hợp và tối đa 15 phút biểu đồ khi đóng GUI bình thường. Chọn ngày giờ ở đầu bảng để xem lại. Tắt lưu sẽ ngừng ghi phiên mới. Để xóa lịch sử cũ, đóng ứng dụng rồi xóa `tilt-local/sessions.json`. Thư mục `tilt-local/` được Git bỏ qua. Các tệp trong đó không chứa khung hình, âm thanh hoặc tọa độ khuôn mặt.
+
+![Ví dụ thống kê với dữ liệu mô phỏng](docs/dashboard.png)
+
+*Biểu đồ minh họa dùng dữ liệu mô phỏng.*
+
 ### Tải model lần đầu
 
 - Khi đo Tilt lần đầu, ứng dụng tự tải [Face Landmarker float16 v1 của Google](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) (3,76 MB). Giao diện hiện tiến trình trước khi mở camera. Nếu có lỗi, chọn **Thử lại**, **Chỉ xem camera** hoặc **Đóng**. Khi chạy từ terminal, chạy lại lệnh để thử tiếp hoặc thêm `--camera-only`.
@@ -112,7 +141,7 @@ Tín hiệu nheo mắt cần giữ 0,15 giây để xác nhận. Nếu chớp m�
 
 Chuyển động miệng chỉ cộng điểm nếu trong 4 giây gần đây có nhíu mày kèm nheo mắt, rung bàn, giật đầu, lắc đầu hoặc nhoài nhanh trong 0,55 giây. Khi mất dấu mặt hoặc gián đoạn quá 0,3 giây, ứng dụng xóa chuỗi ngắn để tránh ghép nhầm hai hành vi.
 
-Điểm giảm theo hàm mũ với hằng số thời gian 9 giây. Từ 60 điểm, ứng dụng nhắc nghỉ, ghi log và phát âm nếu đã bật. Để cảnh báo trở lại, điểm cần hạ xuống 45 hoặc thấp hơn và lần báo trước phải cách ít nhất 30 giây. Trên Linux, âm báo dùng paplay hoặc pw-play và âm thanh freedesktop nếu có, còn lại dùng chuông terminal.
+Theo cấu hình mặc định, điểm giảm theo hàm mũ với hằng số thời gian 9 giây. Từ 60 điểm, ứng dụng nhắc nghỉ, ghi log và phát âm nếu đã bật. Để cảnh báo trở lại, điểm cần hạ xuống 45 hoặc thấp hơn và lần báo trước phải cách ít nhất 30 giây. Trên Linux, âm báo dùng paplay hoặc pw-play và âm thanh freedesktop nếu có, còn lại dùng chuông terminal.
 
 Rung bàn được suy ra từ rung camera, nên camera gắn riêng có thể bỏ sót. Nền ít chi tiết, kính phản sáng và thay đổi góc mặt đều có thể làm giảm độ chính xác. Hệ thống không nghe tiếng thở dài. HUD dùng các mã lean, tension, slam, jerk, shake, press và jaw theo thứ tự trong bảng.
 
@@ -122,11 +151,13 @@ Sau hiệu chuẩn, giữ mặt trong khung hình khoảng 4 giây. Khi hai nút
 
 - Mỗi lần bấm lưu một dòng trong `samples/tilt_feedback.jsonl`. Dòng này gồm nhãn, phiên bản, trạng thái sử dụng blendshapes, tên cột, mốc thời gian tương đối và mức tín hiệu đã chuẩn hóa của khoảng 4 giây vừa qua. Không lưu hình, âm thanh hay tọa độ khuôn mặt.
 - Hai lần gắn nhãn liên tiếp không dùng chung khung hình. Không ghi tệp khi chưa bấm nút. Thư mục `samples/` đã được Git bỏ qua. Xóa tệp khi muốn bỏ dữ liệu đã ghi.
-- Phản hồi chưa tự huấn luyện mô hình, thay đổi điểm hay kích hoạt tắt mic và chặn Enter. Việc điều chỉnh ngưỡng hiện tại dựa vào hiệu chuẩn đầu phiên.
+- Phản hồi chưa tự huấn luyện mô hình, thay đổi điểm hay kích hoạt tắt mic và chặn Enter. Ứng dụng kết hợp hiệu chuẩn đầu phiên với mức độ nhạy bạn đã chọn.
 
 ## Tạm tắt mic và chặn Enter
 
-Chạy `./run.sh` và đánh dấu **Tắt mic ≥ 70**, **Chặn Enter ≥ 80** hoặc cả hai trước khi vượt ngưỡng. Hai tùy chọn mặc định tắt. Tùy chọn trong GUI có hiệu lực cho phiên hiện tại. Nếu muốn đổi mặc định, sửa `MUTE_MIC`, `BLOCK_ENTER` và bảng thời gian `INTERVENTIONS` trong `config.py`.
+Chạy `./run.sh` và đánh dấu **Tắt mic ≥ 70**, **Chặn Enter ≥ 80** hoặc cả hai trước khi vượt ngưỡng. Hai tùy chọn mặc định tắt và chỉ áp dụng cho phiên hiện tại. Muốn bật lại các lựa chọn này ở lần mở GUI tiếp theo, vào **Cài đặt → Ứng dụng** và bật **Nhớ lựa chọn mic và Enter khi mở lại GUI**. Ứng dụng cũng sẽ nhớ bộ chặn Enter đã chọn. Khi đó **Mở khóa ngay** bỏ chọn cả hai cho cả lần mở sau.
+
+Bảng dưới đây dùng ngưỡng và thời gian mặc định. Có thể chỉnh trong **Cài đặt → Điểm và thời gian**.
 
 | Điểm Tilt | Nếu bật tắt mic | Nếu bật chặn Enter |
 | --- | --- | --- |
@@ -135,17 +166,30 @@ Chạy `./run.sh` và đánh dấu **Tắt mic ≥ 70**, **Chặn Enter ≥ 80**
 | 80–89 | 30 giây | 30 giây |
 | 90–100 | 60 giây | 60 giây |
 
-- Khi vượt mức cao hơn, thời hạn được tính lại từ lúc vượt ngưỡng. Giữ điểm ở cùng mức không kéo dài bộ đếm. Sau khi hết giờ và điểm hạ về 45 trở xuống, ứng dụng mới cho kích hoạt lại các mức đã dùng.
+- Khi vượt mức cao hơn, thời hạn được tính lại từ lúc vượt ngưỡng. Giữ điểm ở cùng mức không kéo dài bộ đếm. Sau khi hết giờ, điểm cần hạ về 45 trở xuống để kích hoạt lại các mức đã dùng. Nếu ngưỡng cảnh báo dưới 50, mốc đặt lại cho cả cảnh báo và can thiệp là ngưỡng cảnh báo trừ 5 điểm.
 - **Mở khóa ngay** khôi phục cả hai và bỏ chọn hai tùy chọn. Có thể bỏ chọn riêng một mục. Dừng camera, đổi nguồn, hiệu chuẩn lại hoặc thoát bình thường cũng yêu cầu khôi phục. Mic đã tắt sẵn sẽ không tự bật. Nếu tiến trình bị buộc dừng hoặc hệ điều hành từ chối khôi phục, kiểm tra mic trong cài đặt âm thanh.
-- Đây là tác động **toàn hệ thống**. Mic mặc định có thể khác mic được chọn riêng trong game hoặc Discord. Chặn cả Enter thường và Enter trên bàn phím số. Riêng evsieve còn chặn các tổ hợp có Enter trên bàn phím đã chọn. Ứng dụng không lưu nội dung gõ. Game đọc đầu vào trực tiếp có thể không chịu tác động. Nếu lo ngại anti-cheat, chỉ bật tắt mic.
+- Đây là tác động **toàn hệ thống**. Mic mặc định có thể khác mic được chọn riêng trong game hoặc Discord. Chặn cả Enter thường và Enter trên bàn phím số. Chế độ Strict cũng chặn các tổ hợp có Enter trên thiết bị được hỗ trợ. Ứng dụng không lưu nội dung gõ. Game đọc đầu vào trực tiếp có thể không chịu tác động. Nếu lo ngại anti-cheat, chỉ bật tắt mic.
 - Headless dùng `./run.sh --headless --mute-mic --block-enter`, dừng bình thường bằng Ctrl+C. Khi dùng `--debug`, nhấn U trong cửa sổ HUD để mở khóa và tắt hai chế độ. `--silent` chỉ tắt âm báo.
+
+### Chọn chế độ Enter
+
+Vào **Cài đặt → Chặn Enter**, chọn chế độ rồi nhấn **Lưu cài đặt**. Chế độ này được lưu riêng với ô bật chặn tự động và áp dụng cho cả nút thử, can thiệp theo điểm và `--test-enter`. Khi đang chặn, hãy chờ hết giờ hoặc nhấn **Mở khóa ngay** trước khi đổi chế độ.
+
+| Chế độ | Enter thường và Enter bàn phím số | Tổ hợp có Enter |
+| --- | --- | --- |
+| Standard (mặc định) | Chặn | Cho phép |
+| Strict | Chặn | Chặn cả khi giữ Super, Ctrl, Alt hoặc Shift, tùy khả năng của hệ điều hành |
+
+Trên Hyprland, chọn **Strict**, bấm **Thử chặn Enter · Strict · 3s** và nhấn **Super + Enter** khi bộ đếm chạy. Nếu tổ hợp này thường mở terminal, terminal cần giữ nguyên trong 3 giây và mở lại bình thường sau đó. Kiểm tra cả hai thời điểm vì cửa sổ ứng dụng không nhìn thấy phím tắt do Hyprland xử lý.
+
+Strict dùng sự kiện phím trong Lua để chuyển tạm sang một [submap](https://wiki.hypr.land/configuring/core/binds/submaps/) riêng khi nhấn Enter (mã XKB 36 hoặc 104). Hai phím này dùng [ignore_mods](https://wiki.hypr.land/configuring/core/binds/flags/) và trả lại submap cũ ngay khi xử lý. Bộ lọc không ghi phím, không chuyển nội dung nhập sang Python và không sửa tệp cấu hình Hyprland. Bàn phím đã đổi mã phím hoặc phím tắt hiệu lực trong mọi submap có thể cho kết quả khác.
 
 ### Thử trực tiếp trên GUI
 
 Hai nút dưới **Bộ chặn Enter** thực hiện thao tác thật, kể cả khi camera đang dừng hoặc chưa hiệu chuẩn. Không cần bật hai ô tự động theo điểm Tilt.
 
 - **Thử tắt mic · 3s** tạm tắt mic mặc định. Kiểm tra biểu tượng mic của hệ điều hành khi bộ đếm chạy. Nếu mic đã tắt sẵn, ứng dụng giữ nguyên và báo ngay.
-- **Thử chặn Enter · 3s** dùng phương thức đang chọn. Thả các phím trước khi bấm nút. Khi thấy lời nhắc, nhấn Enter trong cửa sổ Tilt-O-Meter. Nếu cửa sổ vẫn nhận được phím, ứng dụng sẽ báo. Nhãn **Đã thử** chỉ cho biết bộ lọc đã chạy, không xác nhận hiệu quả trong game.
+- **Thử chặn Enter** hiển thị chế độ đang chọn và chạy trong 3 giây. Thả các phím trước khi bấm nút. Khi thấy lời nhắc, nhấn Enter trong cửa sổ Tilt-O-Meter. Nếu cửa sổ vẫn nhận được phím, ứng dụng sẽ báo. Nhãn **Đã thử** chỉ cho biết bộ lọc đã chạy, không xác nhận hiệu quả trong game.
 
 Mỗi lần chỉ thử một thao tác. Ứng dụng tạm ngưng kích hoạt theo điểm trong lúc thử, tự khôi phục sau 3 giây và giữ nguyên các ô đã chọn. Để dừng sớm, bấm **Mở khóa ngay**. Nút này cũng bỏ chọn cả hai chế độ tự động. Nếu có lỗi cấp quyền hoặc khôi phục, xem thông báo ngay dưới các nút.
 
@@ -159,10 +203,10 @@ Trong GUI, bỏ chọn **Chặn Enter ≥ 80**, chọn phương thức ở **B�
 
 | Nền tảng | Mic và bàn phím |
 | --- | --- |
-| Linux X11 | Mic dùng pactl hoặc wpctl trên mọi phiên Linux. X11 dùng python-xlib để đăng ký phím Enter. |
+| Linux X11 | Mic dùng pactl hoặc wpctl trên mọi phiên Linux. X11 dùng python-xlib để đăng ký phím Enter. Strict cần đăng ký được mọi tổ hợp và sẽ báo lỗi nếu xung đột. |
 | Hyprland | Mặc định dùng [hyprctl eval](https://wiki.hypr.land/configuring/core/advanced-configuration/using-hyprctl/), [hl.bind](https://wiki.hypr.land/configuring/core/binds/) và [hl.timer](https://wiki.hypr.land/configuring/core/advanced-configuration/lua-utilities/). Có bộ đếm dự phòng 95 giây. |
-| Wayland, gồm GNOME và KDE | Chọn rõ một bàn phím dùng [evsieve](https://github.com/KarsMulder/evsieve/blob/main/README.md) và GNU timeout. Hyprland cũng có thể dùng cách này. |
-| Windows 11 | Mic qua pycaw. Mặc định dùng [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey). Tùy chọn `run.bat --enter-method hook --block-enter` dùng [bộ lọc pynput](https://pynput.readthedocs.io/en/latest/faq.html#how-do-i-suppress-specific-events-only) trong thời gian chặn. Tránh dùng hook nếu game cấm. |
+| Wayland, gồm GNOME và KDE | Chọn Strict và một bàn phím dùng [evsieve](https://github.com/KarsMulder/evsieve/blob/main/README.md) và GNU timeout. Hyprland cũng có thể dùng cách này. |
+| Windows 11 | Mic qua pycaw. Mặc định dùng [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey). Strict yêu cầu chọn **Windows · Bộ lọc Enter**. Tùy chọn `run.bat --enter-method hook --block-enter` dùng [bộ lọc pynput](https://pynput.readthedocs.io/en/latest/faq.html#how-do-i-suppress-specific-events-only) trong thời gian chặn. Tránh dùng hook nếu game cấm. |
 | macOS | Dùng [AppleScript](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_cmds.html) đưa input volume về 0 và khôi phục mức cũ nếu thiết bị vẫn là mic mặc định. Với CGEventTap, kiểm tra **Accessibility** và **Input Monitoring** cho Terminal hoặc IDE trong **Privacy & Security**, rồi mở lại ứng dụng. |
 
 **Khi dùng evsieve trên Wayland**, cài evsieve và GNU timeout riêng. Tài khoản cần quyền đọc thiết bị bàn phím đã chọn và ghi `/dev/uinput`. Không chạy cả ứng dụng bằng sudo. Dùng đường dẫn `/dev/input/by-id/…-event-kbd` hoặc `/dev/input/by-path/…-event-kbd` đúng như kết quả `--check-enter`. Ví dụ, thay đường dẫn minh họa dưới đây bằng đường dẫn trên máy.

@@ -50,7 +50,7 @@ def enter_options():
     return [EnterOption("auto", "macOS · CGEventTap", issue)]
 
 
-def block_enter(method="auto"):
+def block_enter(method="auto", *, strict=False):
     if method != "auto":
         raise ValueError("macOS chỉ hỗ trợ CGEventTap.")
     import Quartz as q
@@ -63,7 +63,7 @@ def block_enter(method="auto"):
         key = q.CGEventGetIntegerValueField(event, q.kCGKeyboardEventKeycode)
         if key not in (36, 76):
             return event
-        if kind == q.kCGEventKeyDown and not (q.CGEventGetFlags(event) & modifiers):
+        if kind == q.kCGEventKeyDown and (strict or not q.CGEventGetFlags(event) & modifiers):
             blocked.add(key)
         if key not in blocked:
             return event

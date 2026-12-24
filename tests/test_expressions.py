@@ -15,6 +15,7 @@ from behavior import Landmarker, Monitor
 from feedback import Feedback, FEATURES
 from test_behavior import mesh
 from tilt_engine import TiltEngine
+from settings import Settings
 
 
 def shapes(**overrides):
@@ -43,6 +44,16 @@ class DetailTests(unittest.TestCase):
             result = self.monitor.process(self.frame, self.now)
             self.now += 1 / 15
         return result
+
+    def test_lower_eye_sensitivity_suppresses_borderline_tension(self):
+        expression = dict(browDown=0.65, eyeSquint=0.45, left=0.75, right=0.75)
+        self.assertIn("tension", self.feed(15, **expression).recent)
+        self.monitor = Monitor(self.tracker, False, Settings(squint=65))
+        self.feed(94)
+        result = self.feed(15, **expression)
+        self.assertGreater(result.levels["brow"], 1)
+        self.assertLess(result.levels["squint"], 1)
+        self.assertEqual(result.score, 0)
 
     def test_neutral_uses_individual_expression_baseline(self):
         result = self.feed(6, browDown=0.32, eyeSquint=0.30)

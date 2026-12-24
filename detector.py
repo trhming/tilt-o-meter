@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 import config
+from settings import Settings
 
 LEFT = (33, 160, 158, 133, 153, 144)
 RIGHT = (362, 385, 387, 263, 373, 380)
@@ -126,9 +127,9 @@ def squint_level(face, baseline, narrow):
     return min((geometry_level + narrow) / 2, 2 * min(geometry_level, narrow))
 
 
-def signals(face, baseline, motion, vertical, previous, dt):
+def signals(face, baseline, motion, vertical, previous, dt, settings=Settings()):
     # Trừ chuyển động do máy ảnh. Không đếm một cú rung hai lần.
-    shake = motion / max(config.SHAKE_GAIN, baseline.noise * 2)
+    shake = motion / max(config.SHAKE_GAIN, baseline.noise * 2) * settings.slam / 100
     head = 0.0
     if previous and 0 < dt <= config.MAX_FRAME_GAP and shake < 1:
         dy = abs(face.center_y - previous.center_y - vertical) / baseline.size
@@ -142,11 +143,12 @@ def signals(face, baseline, motion, vertical, previous, dt):
     if face.smile:
         press = jaw = 0.0
     return {
-        "lean": max(0, face.size / baseline.size - 1) / baseline.lean_gain,
-        "brow": brow, "squint": squint_level(face, baseline, narrow),
-        "press": press, "open": jaw,
+        "lean": max(0, face.size / baseline.size - 1) / baseline.lean_gain * settings.lean / 100,
+        "brow": brow * settings.brow / 100,
+        "squint": squint_level(face, baseline, narrow) * settings.squint / 100,
+        "press": press * settings.press / 100, "open": jaw * settings.open / 100,
         "slam": shake,
-        "jerk": head,
+        "jerk": head * settings.jerk / 100,
     }
 
 
@@ -167,12 +169,12 @@ class Gestures:
             self.squint_since = now
         return level if now - self.squint_since >= config.SQUINT_CONFIRM else 0.0
 
-    def update(self, now, face, baseline, levels):
+    def update(self, now, face, baseline, levels, settings=Settings()):
         while self.turns and now - self.turns[0][0] > config.TURN_SECONDS:
             self.turns.popleft()
         offset = face.turn - baseline.turn
         shake = False
-        side = 0 if abs(offset) < baseline.turn_gain else (1 if offset > 0 else -1)
+        side = 0 if abs(offset) * settings.shake / 100 < baseline.turn_gain else (1 if offset > 0 else -1)
         # Xác nhận mỗi hướng qua hai khung hình để loại một điểm mũi bị lệch.
         if side and side == self.pending_side:
             if not self.turns or side != self.turns[-1][1]:
@@ -187,7 +189,7 @@ class Gestures:
             self.recent.popleft()
         size = face.size / baseline.size
         jaw = levels.get("open", 0)
-        rush = any(size - old_size >= baseline.lean_gain for t, old_size, _ in self.recent
+        rush = any((size - old_size) * settings.lean / 100 >= baseline.lean_gain for t, old_size, _ in self.recent
                    if now - t <= config.RUSH_SECONDS)
         opening = any(jaw - old_jaw >= 0.8 for t, _, old_jaw in self.recent
                       if now - t <= config.JAW_SECONDS)
