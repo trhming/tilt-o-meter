@@ -31,8 +31,11 @@ if __name__ == "__main__":
         finally:
             window.close()
         with ExitStack() as stack:
-            tracker = Landmarker(stack, ensure_model())
+            path = ensure_model()
+            print("Model verified. Loading MediaPipe...", flush=True)
+            tracker = Landmarker(stack, path)
             tracker.landmarks(np.zeros((240, 320, 3), dtype=np.uint8))
+        print("Inference completed. Testing spawn...", flush=True)
         process = multiprocessing.get_context("spawn").Process(target=backends.current)
         process.start()
         process.join(30)

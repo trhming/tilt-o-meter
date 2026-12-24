@@ -30,8 +30,8 @@ jobs:
       MPLBACKEND: Agg
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -40,13 +40,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libportaudio2 lua5.4
+          sudo apt-get install -y libegl1 libgl1 libgles2 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-keysyms1 libxcb-icccm4 libxcb-shape0 lua5.4
       - run: python -m pip install -r requirements-${{ matrix.platform }}.txt -r requirements-gui.txt -r requirements-build.txt
       - run: python -m unittest discover -s tests -v
       - run: python distribution/build.py
       - name: Test Linux package
         if: runner.os == 'Linux'
-        run: dist/Tilt-O-Meter-x86_64.AppImage --appimage-extract-and-run --self-test
+        run: |
+          if ! dist/Tilt-O-Meter-x86_64.AppImage --appimage-extract-and-run --self-test; then
+            LD_BIND_NOW=1 dist/Tilt-O-Meter/Tilt-O-Meter --self-test
+            exit 1
+          fi
       - name: Test Windows package
         if: runner.os == 'Windows'
         run: |
@@ -55,7 +60,7 @@ jobs:
       - name: Test macOS package
         if: runner.os == 'macOS'
         run: dist/Tilt-O-Meter.app/Contents/MacOS/Tilt-O-Meter --self-test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: github.event_name != 'pull_request'
         with:
           name: Tilt-O-Meter-${{ matrix.platform }}
